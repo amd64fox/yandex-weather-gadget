@@ -2,7 +2,13 @@ var assert = require("assert");
 var fs = require("fs");
 var parser = require("../src/weather-parser.js");
 
-var html = fs.readFileSync(process.argv[2], "utf8");
+var html;
+if (process.argv[2]) {
+    html = fs.readFileSync(process.argv[2], "utf8");
+} else {
+    var sample = require("./fixtures/negative-temperatures.json");
+    html = "<script>" + JSON.stringify(JSON.stringify({ fact: sample.fact })) + "</script>" + sample.hourlyHtml + sample.daysHtml;
+}
 var data = parser.parseYandex(html);
 assert.strictEqual(typeof data.temperature, "number");
 assert.strictEqual(typeof data.wind, "number");

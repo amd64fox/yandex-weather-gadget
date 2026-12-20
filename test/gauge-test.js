@@ -1,72 +1,53 @@
 const assert = require("assert");
-const fs = require("fs");
 const path = require("path");
 const sharp = require("sharp");
 const parser = require("../src/weather-parser.js");
 const fixture = require("./fixtures/gauge-cases.json");
 
-const colors = {
-    "--parameter-neutral": "#536579",
-    "--surface-elevated-200": "#20384f",
-    "--text-secondary": "rgba(255,255,255,0.56)",
-    "--parameter-none": "#4dcb5d",
-    "--parameter-low": "#f6d13f",
-    "--parameter-moderate": "#e9974c",
-    "--parameter-average": "#ec8f1e",
-    "--parameter-strong": "#e05139",
-    "--parameter-storm": "#c92121",
-    "--parameter-extreme": "#941762",
-    "--parameter-uv-extreme": "#a559ef"
-};
-
 function page(sample, cards) {
     return "<script>" + JSON.stringify(JSON.stringify({ fact: sample.fact })) + "</script>" + fixture.forecastHtml + (cards || sample.cards).join("\n");
 }
 
-async function checkSprite(sample, kind, gauge) {
-    const pressure = kind === "pressure";
-    const width = pressure ? 44 : 40;
-    const height = pressure ? 37 : 34;
-    const frame = Math.max(0, Math.min(70, Math.round((pressure ? gauge.markerOffset : gauge.length) / 3)));
-    const label = pressure ? "Давление" : kind === "uv" ? "УФ-индекс" : "Магнитные бури";
-    const card = sample.cards.find(value => value.includes('aria-label="' + label));
-    let svg = /<svg[\s\S]*?<\/svg>/.exec(card)[0];
-    const curve = /<path[^>]* d="([^"]+)"/.exec(svg)[1];
-    svg = svg.replace(/\s(?:width|height|style)="[^"]*"/g, "");
-    svg = svg.replace(/viewBox="[^"]*"/, 'viewBox="' + (pressure ? "-16 -10 132 110" : "-12 -10 120 100") + '"');
-    svg = svg.replace("<svg ", '<svg width="' + width + '" height="' + height + '" ');
-    svg = svg.replace(/<use\b([^>]*)>(?:<\/use>)?/g, function (_, attributes) {
-        attributes = attributes.replace(/\s(?:href|stroke-dashoffset)="[^"]*"/g, "");
-        if (!pressure || /stroke-dasharray="0 210"/.test(attributes)) {
-            attributes += ' stroke-dashoffset="' + (pressure ? frame * 3 : 210 - frame * 3) + '"';
-        } else if (/stroke-dasharray="55\.8 (?:110|210)"/.test(attributes)) {
-            attributes += ' stroke-dashoffset="' + (-71.8 * gauge.segment) + '"';
+async function checkMetricStrip() {
+    const { data, info } = await sharp(path.join(__dirname, "../src/metric-strip.png"))
+        .ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    assert.deepStrictEqual([info.width, info.height], [100, 61]);
+    const pixel = (x, y) => data.readUInt32BE((y * info.width + x) * 4);
+    for (let icon = 0; icon < 5; icon++) {
+        let visible = 0;
+        for (let x = icon * 20; x < icon * 20 + 16; x++) {
+            for (let y = 0; y < 16; y++) {
+                if ((pixel(x, y) & 255) >= 96) visible++;
+            }
+            assert.strictEqual(pixel(x, 18) & 255, 0, "Icon overlaps scale " + icon);
         }
-        return '<path d="' + curve + '" stroke-linecap="round"' + attributes + '/>';
-    });
-    svg = svg.replace(/var\((--[^)]+)\)/g, function (_, name) { return colors[name]; });
-    const reference = '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '">' + svg + "</svg>";
-    const expected = await sharp(Buffer.from(reference), { density: 144 }).resize(width, height, { fit: "fill" }).ensureAlpha().raw().toBuffer();
-    const file = pressure
-        ? "metric-pressure-" + gauge.tone + "-" + gauge.segment + ".png"
-        : "metric-status-" + gauge.tone + ".png";
-    const sprite = sharp(path.join(__dirname, "../src", file));
-    const metadata = await sprite.metadata();
-    assert.strictEqual(metadata.width, width * 71, file + " frame count");
-    assert.strictEqual(metadata.height, height, file + " frame height");
-    const actual = await sprite.extract({ left: frame * width, top: 0, width, height }).ensureAlpha().raw().toBuffer();
-    let error = 0;
-    for (let index = 0; index < actual.length; index += 4) {
-        for (let channel = 0; channel < 3; channel++) {
-            error += Math.abs(actual[index + channel] * actual[index + 3] / 255 - expected[index + channel] * expected[index + 3] / 255);
-        }
-        error += Math.abs(actual[index + 3] - expected[index + 3]);
+        assert.ok(visible >= 25, "Missing metric icon " + icon);
     }
-    const average = error / actual.length;
-    assert.ok(average < 0.05, sample.name + " " + kind + " differs from the site SVG: " + average.toFixed(3));
+    function checkBar(y, color) {
+        for (let x = 1; x < 71; x++) {
+            assert.strictEqual(pixel(x, y), color, "Broken bar at " + x + ", " + y);
+        }
+    }
+    checkBar(22, 0x466782ff);
+    const colors = [0x92d3ffff, 0x64e1aaff, 0xffda68ff, 0xffab60ff, 0xff8273ff, 0xde97ffff];
+    colors.forEach((color, i) => {
+        const y = 25 + i * 6;
+        checkBar(y + 1, color);
+        assert.strictEqual(pixel(78, y + 2), color, "Marker color " + i);
+        assert.strictEqual(pixel(74, y + 2) & 255, 0, "Marker overlaps bar " + i);
+    });
 }
 
 async function main() {
+    const sudan = { ...fixture.cases[0], fact: { ...fixture.cases[0].fact, pressure: 725 } };
+    const card = '<li class="AppWellBeingCard_content" aria-label="Атмосферное давление: в норме">' +
+        '<svg><use/><use stroke="var(--parameter-none)" stroke-dasharray="55.8 154.2" stroke-dashoffset="-71.8"/>' +
+        '<use stroke-dasharray="0 210" stroke-dashoffset="98.8"/></svg></li>';
+    const pressure = parser.parseYandex(page(sudan, [card]));
+    assert.strictEqual(pressure.pressure, 725);
+    assert.strictEqual(pressure.pressureDescription, "в норме");
+    assert.deepStrictEqual(pressure.pressureGauge, { tone: "none", length: null, segment: 1, markerOffset: 98.8 });
+
     for (const sample of fixture.cases) {
         const data = parser.parseYandex(page(sample));
         for (const key of Object.keys(sample.expected)) {
@@ -79,34 +60,9 @@ async function main() {
         for (const key of ["pressureGauge", "uvGauge", "magneticGauge"]) {
             assert.deepStrictEqual(reorderedData[key], sample.expected[key], sample.name + " reordered " + key);
         }
-        for (const kind of ["pressure", "uv", "magnetic"]) {
-            await checkSprite(sample, kind, sample.expected[kind + "Gauge"]);
-        }
     }
-    for (const tone of ["neutral", "none", "low", "moderate", "average", "strong", "storm", "extreme", "uv-extreme"]) {
-        const stroke = tone === "neutral" ? "var(--text-secondary)" : "var(--parameter-" + tone + ")";
-        for (const kind of ["uv", "magnetic"]) {
-            const label = kind === "uv" ? "УФ-индекс" : "Магнитные бури";
-            const sample = {
-                name: "boundary-" + tone,
-                cards: fixture.cases[1].cards.map(card => card.includes('aria-label="' + label) ? card.replace(/var\(--(?:parameter-none|text-secondary)\)/g, stroke) : card)
-            };
-            for (const length of [0, 105, 210]) {
-                await checkSprite(sample, kind, { tone, length });
-            }
-        }
-        for (const segment of [0, 1, 2]) {
-            const source = fixture.cases.find(sample => sample.expected.pressureGauge.segment === segment);
-            const sample = {
-                name: "boundary-" + tone,
-                cards: source.cards.map(card => card.includes('aria-label="Давление') ? card.replace(/var\(--parameter-(?:none|low)\)/g, stroke) : card)
-            };
-            for (const markerOffset of [11, 110, 199]) {
-                await checkSprite(sample, "pressure", { tone, segment, markerOffset });
-            }
-        }
-    }
-    console.log("gauge parsing and site SVG comparison: OK (" + fixture.cases.length + " locations)");
+    await checkMetricStrip();
+    console.log("Gauge parsing and metric strip passed (" + fixture.cases.length + " locations)");
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

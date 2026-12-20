@@ -1,7 +1,5 @@
 var assert = require("assert");
-var fs = require("fs");
-var path = require("path");
-var vm = require("vm");
+var loadGadget = require("./load-gadget");
 var parser = require("../src/weather-parser.js");
 var fixture = require("./fixtures/negative-temperatures.json");
 
@@ -41,31 +39,15 @@ var hourlyCard = fixture.hourlyHtml.match(/<li\b[^>]*>[\s\S]*?<\/li>/)[0];
     assert.strictEqual(parser.parseYandex(page(hourly, fixture.daysHtml)).hours[0].temperature, sample[0]);
 });
 
-var nodes = {};
 var stored = {};
 var pending = [];
-function node(id) {
-    if (!nodes[id]) {
-        nodes[id] = { style: {}, parentNode: { style: {} }, innerText: "", innerHTML: "", title: "", setAttribute: function () {} };
-    }
-    return nodes[id];
-}
-node("background").removeObjects = function () {};
-node("background").addImageObject = function () { return {}; };
 function Request() {
     this.open = function () {};
     this.setRequestHeader = function () {};
     this.send = function () { this.status = 200; this.readyState = 4; };
     this.responseText = html;
 }
-var context = {
-    document: { getElementById: node, body: { style: {} }, documentElement: { style: {} } },
-    System: { Gadget: { Settings: {
-        readString: function (key) { return stored[key] || ""; },
-        writeString: function (key, value) { stored[key] = value; }
-    } } },
-    WeatherParticles: {},
-    WeatherParser: parser,
+var { context, node } = loadGadget(stored, {
     ActiveXObject: Request,
     setInterval: function (callback, milliseconds) {
         if (milliseconds === 75) { pending.push(callback); }
@@ -74,9 +56,7 @@ var context = {
     clearInterval: function () {},
     setTimeout: function (callback, delay) { if (delay === 30) { pending.push(callback); } return 1; },
     clearTimeout: function () {}
-};
-vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../src/weather-http.js"), "utf8"), context);
-vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../src/gadget.js"), "utf8"), context);
+});
 context.WeatherGadget.start();
 while (pending.length) { pending.shift()(); }
 assert.strictEqual(node("period-name-2").innerText, "Утро");

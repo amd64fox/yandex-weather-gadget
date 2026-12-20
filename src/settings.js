@@ -1,6 +1,5 @@
 var SettingsPage = (function () {
-    var locations = [{ name: "Харьковка, Оршанский район", lat: 54.44190663514991, lon: 30.41421211633299 }];
-    var active = 0;
+    var locations, active;
     var results = [];
     var editingLocation = -1;
     var citySearchTimer = null;
@@ -29,25 +28,21 @@ var SettingsPage = (function () {
         list.selectedIndex = active;
     }
     function load() {
-        var count = parseInt(read("locationCount"), 10);
-        var saved = [];
-        if (count > 0 && count <= 10) {
-            for (var i = 0; i < count; i++) {
-                var name = read("location" + i + "Name");
-                var lat = parseFloat(read("location" + i + "Lat"));
-                var lon = parseFloat(read("location" + i + "Lon"));
-                if (name && !isNaN(lat) && !isNaN(lon)) {
-                    saved.push({ name: name, lat: lat, lon: lon, autoName: read("location" + i + "AutoName") === "true" });
-                }
-            }
-        }
-        if (saved.length) { locations = saved; }
-        active = parseInt(read("activeLocation"), 10) || 0;
-        if (active >= locations.length) { active = 0; }
+        var options = readWeatherSettings(read);
+        locations = options.locations;
+        active = options.active;
         displayLocations();
-        element("units").value = read("units") || "C";
-        element("intervalMinutes").value = read("intervalMinutes") || "30";
-        element("animateWeather").checked = read("animateWeather") !== "false";
+        element("units").value = options.units;
+        element("intervalMinutes").value = String(options.intervalMinutes);
+        element("animateWeather").checked = options.animateWeather;
+        element("showMetrics").checked = options.showMetrics;
+        element("showForecast").checked = options.showForecast;
+        element("forecastMode").value = options.daily ? "days" : "hours";
+        element("showForecast").onclick = updateForecastMode;
+        updateForecastMode();
+    }
+    function updateForecastMode() {
+        element("forecastMode").disabled = !element("showForecast").checked;
     }
     function cityQuery() { return element("city").value.replace(/^\s+|\s+$/g, ""); }
     function cancelCitySearch() {
@@ -195,6 +190,8 @@ var SettingsPage = (function () {
             write("units", element("units").value);
             write("intervalMinutes", element("intervalMinutes").value);
             write("animateWeather", element("animateWeather").checked);
+            write("openSections", (element("showMetrics").checked ? 1 : 0) | (element("showForecast").checked ? 2 : 0));
+            write("forecastMode", element("forecastMode").value);
         }
         cancelCitySearch();
         event.cancel = false;

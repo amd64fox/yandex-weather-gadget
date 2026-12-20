@@ -33,10 +33,11 @@ button:hover { background: #d3e9fb; }
 .settings-row > div { float: left; width: 47%; }
 .settings-row > div + div { margin-left: 4%; }
 .settings-row select { height: 27px; }
-#sizeWidth, #sizeHeight { width: 100%; }
-#sizeHint { margin-top: 4px; }
-#animateLabel { margin: 10px 0 6px; font-weight: 400; }
-#animateWeather { width: auto; height: auto; margin: 0 5px 0 0; vertical-align: middle; }
+.display-options label { margin: 0; font-weight: 400; line-height: 27px; cursor: pointer; }
+.display-options input { width: 14px; height: 14px; margin: 0 5px 0 0; padding: 0; border: 0; background: transparent; vertical-align: -2px; cursor: pointer; }
+.forecast-option { position: relative; }
+.forecast-option label { width: 40%; }
+#forecastMode { position: absolute; top: 0; right: 0; width: 60%; height: 27px; }
 #status { width: 282px; height: 29px; padding: 5px 9px; overflow: hidden; border-top: 1px solid #d8e3ec; color: #285c87; background: #eaf2f9; line-height: 15px; }
 #editBackdrop { display: none; position: absolute; top: 0; left: 0; z-index: 10; width: 300px; height: 400px; background: #102239; filter: alpha(opacity=72); }
 #editPanel { display: none; position: absolute; top: 40px; left: 7px; z-index: 11; width: 264px; padding: 10px; border: 1px solid #9fb8d2; background: #f7fbff; color: #26344a; }

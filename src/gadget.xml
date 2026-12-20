@@ -2,7 +2,7 @@
 <gadget>
   <name>Яндекс Погода</name>
   <namespace>local.yandex.weather.places</namespace>
-  <version>1.0.0.0</version>
+  <version>1.2.6.0</version>
   <author name="Local weather gadget" />
   <description>Погода Яндекса по ссылке или координатам</description>
   <icons><icon src="icon.png" width="64" height="64" /></icons>

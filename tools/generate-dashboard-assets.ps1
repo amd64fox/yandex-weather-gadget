@@ -54,17 +54,16 @@ public static class DashboardAssets {
             SaveFrame(image, g, Path.Combine(dir, "background-night-dashboard"));
             g.Clear(Color.Transparent);
             var panelBorder = Color.FromArgb(70, border);
-            Panel(g, 8.5f, 39.5f, 273, 103, 9, panelTop, panelBottom, panelBorder);
-            Panel(g, 287.5f, 39.5f, 220, 103, 9, panelTop, panelBottom, panelBorder);
+            Panel(g, 8.5f, 39.5f, 199, 103, 9, panelTop, panelBottom, panelBorder);
+            Panel(g, 213.5f, 39.5f, 89, 103, 9, panelTop, panelBottom, panelBorder);
+            Panel(g, 308.5f, 39.5f, 199, 103, 9, panelTop, panelBottom, panelBorder);
             using (var separator = new Pen(Color.FromArgb(65, border), 0.7f)) {
-                g.DrawLine(separator, 360, 56, 360, 129);
-                g.DrawLine(separator, 434, 56, 434, 129);
+                g.DrawLine(separator, 374, 55, 374, 127);
+                g.DrawLine(separator, 442, 55, 442, 127);
             }
-            int metricX = 8;
-            int[] metricWidths = { 91, 89, 100, 95, 109 };
-            foreach (int width in metricWidths) {
-                Panel(g, metricX + 0.5f, 161.5f, width - 1, 41, 7, panelTop, panelBottom, panelBorder);
-                metricX += width + 4;
+            Panel(g, 8.5f, 149.5f, 499, 56, 9, panelTop, panelBottom, panelBorder);
+            using (var separator = new Pen(Color.FromArgb(70, border), 0.7f)) {
+                foreach (int x in new int[] { 100, 194, 294, 392 }) { g.DrawLine(separator, x, 156, x, 199); }
             }
             Panel(g, 8.5f, 230.5f, 499, 78, 9, panelTop, panelBottom, panelBorder);
             using (var separator = new Pen(Color.FromArgb(60, border), 0.7f)) {

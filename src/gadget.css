@@ -1,99 +1,213 @@
 html, body { margin:0; padding:0; width:516px; height:318px; overflow:hidden; background:transparent; font-family:"Segoe UI", Arial, sans-serif; }
 body { color:#f4f7ff; }
-button, a { font-family:inherit; }
+button, a { font-family:"Segoe UI", Arial, sans-serif; }
 button { cursor:pointer; }
 #card { position:relative; width:508px; height:310px; margin:3px; overflow:hidden; }
 .panel-art { background-image:url(panels-night-dashboard.png); background-repeat:no-repeat; }
 #topbar { position:absolute; left:12px; top:3px; width:490px; height:24px; line-height:24px; white-space:nowrap; }
 #updated-time { float:left; width:47px; font-size:16px; font-weight:600; }
-#place { float:left; height:24px; max-width:345px; margin-left:5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; }
+#place { float:left; height:24px; max-width:376px; margin-left:5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; }
 #next-place { display:none; position:relative; left:-2px; top:-2px; float:left; width:17px; height:24px; padding:0; border:0; outline:0; background:transparent; color:#d3e3f7; font:23px/22px "Segoe UI", Arial, sans-serif; text-align:center; filter:alpha(opacity=48); }
+.has-locations #place { max-width:358px; }
 .has-locations #next-place { display:block; }
 #open-site { position:absolute; right:34px; top:-2px; display:block; width:27px; height:29px; }
 #open-site img { position:absolute; left:6px; top:7px; width:16px; height:16px; border:0; }
 #refresh { position:absolute; right:2px; top:-2px; width:27px; height:29px; padding:0; border:0; background:transparent url(refresh-night.png) center center no-repeat; }
 #main { position:absolute; left:5px; top:36px; width:500px; height:104px; background-position:-8px -39px; }
 #hero, #periods { position:absolute; top:0; height:104px; }
-#hero { left:0; width:274px; }
-#periods { left:279px; width:221px; }
+#hero { left:0; width:295px; }
+#periods { left:300px; width:200px; }
 .wx-icon { position:relative; overflow:hidden; background-repeat:no-repeat; }
-.wx-precip { position:absolute; left:0; top:0; display:block; width:100%; height:100%; background-repeat:no-repeat; }
-#weather-icon { position:absolute; left:16px; top:18px; width:64px; height:64px; }
-#current { position:absolute; left:102px; top:3px; width:168px; }
-#temperature { height:47px; line-height:47px; font-size:45px; font-weight:300; letter-spacing:-2px; white-space:nowrap; }
-#condition { height:17px; line-height:17px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; font-weight:600; }
-#outlook { height:16px; line-height:16px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#b9daf7; font-size:11px; }
-#feels { height:16px; line-height:16px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#a9bedb; font-size:11px; }
-.period { position:relative; float:left; width:73px; height:104px; text-align:center; }
-.period-name { position:absolute; top:14px; left:0; width:73px; color:#d5e9ff; font-size:12px; }
-.period-icon { position:absolute; top:39px; left:20px; width:32px; height:32px; }
-.period-temp { position:absolute; top:73px; left:0; width:73px; font-size:20px; font-weight:600; }
+#weather-icon { position:absolute; left:11px; top:0; width:64px; height:64px; }
+/* Clip the static drops below the cloud while letting the animated layer extend past it */
+#weather-icon.falling { height:43px; overflow:visible; }
+#weather-motion { display:none; position:absolute; left:8px; top:43px; width:48px; height:20px; background:url(weather-motion.png) no-repeat; }
+.falling #weather-motion { display:block; }
+#current { position:absolute; left:8px; top:0; width:184px; height:104px; text-align:center; }
+#temperature, #feels { position:absolute; left:66px; width:114px; white-space:nowrap; }
+#temperature { top:0; font:41px/43px "Segoe UI Light", "Segoe UI", sans-serif; letter-spacing:-2px; }
+#temperature.compact { font-size:36px; }
+#feels { top:42px; line-height:16px; color:#c0d8ef; font-size:11px; }
+#condition, #outlook { position:absolute; left:0; width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#condition { top:60px; height:19px; font:14px/19px "Segoe UI Semibold","Segoe UI",sans-serif; }
+#outlook { top:80px; height:16px; line-height:16px; color:#d5e7fa; font-size:11px; }
+#current.wrapped #condition { top:58px; height:17px; font-size:13px; line-height:17px; }
+#current.wrapped #outlook { top:75px; height:26px; line-height:13px; white-space:normal; word-wrap:break-word; }
+#hero.solo { background:url(weather-ui.png) 0 -304px; }
+.solo #current { width:279px; }
+.solo #weather-icon { left:58px; }
+.solo #temperature, .solo #feels { left:113px; }
+#warning, #comfort, .view-close, #comfort-help { border:0; margin:0; padding:0; }
+.view-close, #comfort-help { background:transparent url(weather-ui.png) no-repeat; }
+#warning, #comfort { position:absolute; left:205px; top:0; width:90px; height:104px; text-align:center; display:none; background:none; }
+.has-warning #warning { display:block; }
+.both #warning { left:208px; width:84px; height:44px; top:58px; border-top:1px solid #425f79; }
+.warning-label, #warning-until { display:block; width:100%; overflow:hidden; text-overflow:ellipsis; }
+.warning-label { font:12px/16px "Segoe UI Semibold", "Segoe UI", sans-serif; color:#ffda75; white-space:normal; }
+.warning-label i { display:block; width:28px; height:28px; margin:0 auto 6px; background:url(weather-ui.png) -364px -186px; }
+.both .warning-label { max-height:29px; line-height:14px; }
+.warning-label.tight { font-size:10px; }
+.warning-label.single-line { white-space:nowrap; }
+.both .warning-label i { display:inline-block; width:14px; height:14px; margin:0 4px 0 0; background-position:-332px -186px; vertical-align:-2px; }
+.both .warning-label.tight i { margin-right:2px; }
+#warning-until { color:#ffe7af; font-size:11px; line-height:14px; white-space:nowrap; }
+#warning:hover .warning-label, #warning:focus .warning-label { color:#fff1b2; text-decoration:underline; }
+#warning-panel { display:none; position:absolute; left:5px; top:36px; width:500px; height:104px; background:url(weather-ui.png) no-repeat; }
+.view-close { position:absolute; width:24px; height:24px; background-position:-280px -186px; }
+.view-close:hover, .view-close:focus { background-position:-304px -186px; }
+#warning-close { top:12px; right:8px; }
+#warning-list { position:absolute; top:10px; left:16px; width:468px; }
+#warning-list i { position:absolute; top:0; left:0; width:28px; height:28px; background:url(weather-ui.png) -364px -186px; }
+#warning-heading { display:block; margin:0 126px 0 36px; height:28px; white-space:nowrap; color:white; font:18px/28px "Segoe UI Semibold","Segoe UI",sans-serif; }
+#warning-body { position:relative; height:54px; margin-top:3px; overflow:hidden; }
+#warning-text { position:relative; color:#ebf4ff; font-size:14px; line-height:18px; word-wrap:break-word; }
+#warning-list.short #warning-text { padding-top:4px; line-height:21px; }
+#warning-nav { display:none; position:absolute; top:12px; right:40px; width:90px; height:24px; text-align:center; color:#c8dff6; font:13px/24px "Segoe UI Semibold","Segoe UI",sans-serif; }
+#warning-prev { left:0; }
+#warning-next { right:0; }
+#comfort-link { position:absolute; top:59px; left:0; width:90px; text-align:center; color:#c2dbf4; font-size:11px; line-height:16px; }
+#comfort-link strong { display:block; font:12px/17px "Segoe UI Semibold", "Segoe UI", sans-serif; color:#fff; }
+#comfort:hover strong, #comfort:focus strong { color:#aedaff; }
+#comfort:hover #comfort-link strong, #comfort:focus #comfort-link strong { text-decoration:underline; }
+.score { display:block; position:absolute; background:url(comfort-ring.png) no-repeat; width:44px; height:44px; text-align:center; color:white; }
+.score strong { display:block; font:18px/44px "Segoe UI Semibold", "Segoe UI", sans-serif; }
+#comfort-ring { top:10px; left:23px; }
+.both #comfort { height:59px; }
+.both #comfort-ring { top:4px; left:27px; width:36px; height:36px; }
+.both #comfort-ring strong { font-size:15px; line-height:36px; }
+.both #comfort-link { top:39px; }
+.both #comfort-link span { display:none; }
+.both #comfort-link strong { font-size:11px; line-height:18px; }
+.period { position:relative; float:left; width:67px; height:104px; text-align:center; }
+.period:first-child { width:66px; }
+.period-name { position:absolute; top:12px; left:0; width:100%; line-height:18px; color:#d5e9ff; font-size:12px; }
+.period-icon { position:absolute; top:36px; left:17px; width:32px; height:32px; }
+.period-temp { position:absolute; top:69px; left:0; width:100%; font:20px/26px "Segoe UI Semibold", "Segoe UI", sans-serif; }
 #sections { position:absolute; left:5px; top:141px; width:500px; }
-#metrics-heading { position:relative; height:17px; overflow:hidden; }
-.section-toggle { position:relative; display:block; width:500px; height:17px; padding:0 0 0 26px; border:0; background:transparent; color:#a9c9ee; font-size:10px; font-weight:600; line-height:17px; letter-spacing:1px; text-align:left; text-transform:uppercase; }
-.section-toggle:hover, .section-toggle:focus { color:#f4f7ff; }
-.section-toggle .arrow-icon { left:9px; top:2px; background-position:0 -12px; }
-.section-toggle:hover .arrow-icon, .section-toggle:focus .arrow-icon { background-position:-12px -12px; }
-.section-toggle[aria-expanded="false"] .arrow-icon { background-position:-36px -12px; }
-.section-toggle[aria-expanded="false"]:hover .arrow-icon, .section-toggle[aria-expanded="false"]:focus .arrow-icon { background-position:-48px -12px; }
-#metrics { height:42px; overflow:hidden; background-position:-8px -161px; }
-.metric { position:relative; float:left; height:42px; margin-right:4px; }
-.metric-wind { width:91px; }
-.metric-humidity { width:89px; }
+#metrics { margin-top:5px; height:57px; overflow:hidden; background-position:-8px -149px; }
+.metric { position:relative; float:left; width:98px; height:57px; text-align:center; white-space:nowrap; }
+.metric-wind { width:92px; }
+.metric-humidity { width:94px; }
 .metric-pressure { width:100px; }
-.metric-uv { width:95px; }
-.metric-magnetic { width:109px; margin-right:0; }
-.metric-icon { position:absolute; left:3px; top:5px; display:block; width:33px; height:33px; background-repeat:no-repeat; }
-.metric-wind .metric-icon { left:6px; }
-.metric-humidity .metric-icon { left:7px; }
-.metric-wind .metric-icon { background-image:url(metric-wind.png); }
-.metric-humidity .metric-icon { background-image:url(metric-humidity.png); }
-.metric-pressure .metric-icon { background-image:url(metric-pressure.png); }
-.metric-uv .metric-icon { background-image:url(metric-uv.png); }
-.metric-magnetic .metric-icon { background-image:url(metric-magnetic.png); }
-.metric-icon span { display:block; position:absolute; left:0; top:11px; width:100%; text-align:center; font-size:12px; font-weight:600; }
-.metric-text { position:absolute; left:36px; top:6px; width:55px; white-space:nowrap; }
-.metric-wind .metric-text { left:42px; width:49px; }
-.metric-humidity .metric-text { left:39px; width:50px; }
-.metric-label, .metric-value, .metric-description { display:block; overflow:hidden; text-overflow:ellipsis; }
-.metric-label { height:16px; line-height:16px; color:#d7e9ff; font-size:9px; letter-spacing:-0.3px; }
-.metric-value { height:20px; line-height:20px; font-size:13px; font-weight:600; }
-.metric-description { height:20px; line-height:20px; color:#9dbbdb; font-size:9px; }
-.metric-pressure .metric-icon { left:5px; top:3px; width:44px; height:37px; }
-.metric-pressure .metric-text { left:48px; width:52px; }
-.metric-uv .metric-icon { left:5px; top:4px; width:40px; height:34px; }
-.metric-uv .metric-text { left:45px; width:50px; }
-.metric-magnetic .metric-icon { left:3px; top:4px; width:40px; height:34px; }
-.metric-magnetic .metric-text { left:40px; top:5px; width:67px; }
-.metric-magnetic .metric-label { height:14px; }
-.metric-magnetic .metric-description { display:table-cell; width:67px; height:23px; line-height:11px; vertical-align:middle; white-space:normal; word-wrap:break-word; text-overflow:clip; }
+.metric-magnetic { width:116px; }
+.metric-label, .metric-description { display:block; font-size:11px; line-height:15px; color:#c8dff6; }
+.metric-label { height:15px; }
+.metric-value { height:20px; font:16px/19px "Segoe UI Semibold","Segoe UI",sans-serif; color:white; }
+.metric-value i { display:inline-block; width:16px; height:16px; margin-right:5px; background:url(metric-strip.png) no-repeat; vertical-align:-2px; }
+.metric-humidity i { background-position:-20px 0; }
+.metric-pressure i { background-position:-40px 0; }
+.metric-uv i { background-position:-60px 0; }
+.metric-magnetic i { background-position:-80px 0; }
+.metric-value small { margin-left:3px; font:11px/16px "Segoe UI",sans-serif; color:#ecf5ff; }
+.metric-humidity small { margin-left:1px; font-size:13px; }
+.metric-scale { display:block; position:relative; width:72px; height:3px; margin:3px auto 0; background:url(metric-strip.png) 0 -21px; font-size:0; }
+.metric-scale i { position:absolute; left:0; top:0; height:3px; width:0; background:url(metric-strip.png) 0 -25px; }
+.metric-scale b { position:absolute; top:-1px; width:5px; height:5px; background:url(metric-strip.png) no-repeat; }
+.metric.unavailable small, .metric.unavailable .metric-scale i, .metric.unavailable .metric-scale b { display:none; }
+.metric-description { color:#e4effa; overflow:hidden; text-overflow:ellipsis; }
 #hourly-section { position:relative; }
-#hourly-heading { position:relative; height:27px; overflow:hidden; white-space:nowrap; }
-#hourly-toggle { top:4px; width:430px; height:23px; line-height:23px; }
-#hourly-toggle .arrow-icon { top:5px; }
-#hourly-section.folded #hourly-toggle { width:500px; }
-#hourly-section.folded .hourly-arrow { display:none; }
-.hourly-arrow { position:absolute; top:5px; width:24px; height:21px; padding:0; border:0; background:transparent; cursor:pointer; }
+#hourly-heading { position:relative; height:24px; overflow:hidden; white-space:nowrap; }
+#forecast-label { padding-left:8px; color:#b8d5f1; font:10px/24px "Segoe UI Semibold","Segoe UI",sans-serif; letter-spacing:1px; text-transform:uppercase; }
+.hourly-arrow { position:absolute; top:2px; width:24px; height:21px; padding:0; border:0; background:transparent; cursor:pointer; }
 #hourly-prev { right:32px; }
 #hourly-next { right:5px; }
 .arrow-icon { position:absolute; left:6px; top:5px; width:12px; height:12px; background:url(hourly-arrows.png) no-repeat; }
-#hourly-prev .arrow-icon { background-position:0 0; }
-#hourly-prev:hover .arrow-icon, #hourly-prev:focus .arrow-icon { background-position:-12px 0; }
-#hourly-prev[disabled] .arrow-icon { background-position:-24px 0; }
-#hourly-next .arrow-icon { background-position:-36px 0; }
-#hourly-next:hover .arrow-icon, #hourly-next:focus .arrow-icon { background-position:-48px 0; }
-#hourly-next[disabled] .arrow-icon { background-position:-60px 0; }
+.arrow-prev .arrow-icon { background-position:0 0; }
+.arrow-prev:hover .arrow-icon, .arrow-prev:focus .arrow-icon { background-position:-12px 0; }
+.arrow-prev[disabled] .arrow-icon { background-position:-24px 0; }
+.arrow-next .arrow-icon { background-position:-36px 0; }
+.arrow-next:hover .arrow-icon, .arrow-next:focus .arrow-icon { background-position:-48px 0; }
+.arrow-next[disabled] .arrow-icon { background-position:-60px 0; }
 .hourly-arrow[disabled] { cursor:default; }
 #hourly-body { position:relative; height:81px; overflow:hidden; background-position:-8px -230px; }
 #hourly { position:absolute; left:2px; top:2px; width:496px; height:79px; overflow:hidden; white-space:nowrap; }
 #hourly-track { position:absolute; left:0; top:0; height:79px; }
 .hour-item { position:relative; float:left; width:62px; height:78px; text-align:center; }
 .hour-time { position:absolute; left:0; top:0; width:62px; color:#c7dcf5; font-size:11px; }
-.hour-item .symbol { position:absolute; left:15px; top:12px; display:block; width:32px; height:32px; }
+.hour-item .symbol, .sun-icon { position:absolute; left:15px; top:12px; display:block; width:32px; height:32px; background-repeat:no-repeat; }
 .hour-chance { position:absolute; left:0; top:46px; display:block; width:62px; height:10px; line-height:10px; color:#90c9fb; font-size:9px; }
 .hour-temp { position:absolute; left:0; top:57px; display:block; width:62px; line-height:17px; font-size:14px; font-weight:600; }
-.sun-icon { position:absolute; left:15px; top:12px; display:block; width:32px; height:32px; background-repeat:no-repeat; }
 .sunrise-icon { background-image:url(sunrise-dashboard.png); }
 .sunset-icon { background-image:url(sunset-dashboard.png); }
 .hour-sun .hour-temp { font-size:12px; }
-#status { display:none; position:absolute; left:13px; top:123px; width:88px; height:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#ffdbad; font-size:9px; text-align:center; }
+.day-item .hour-time { font:11px/16px "Segoe UI Semibold","Segoe UI",sans-serif; }
+.day-item .symbol { top:14px; }
+.day-high, .day-low { display:block; position:absolute; left:0; width:62px; }
+.day-high { top:43px; font:15px/18px "Segoe UI Semibold","Segoe UI",sans-serif; color:white; }
+.day-low { top:61px; font:12px/15px "Segoe UI",sans-serif; color:#acccec; }
+.forecast-empty { color:#c8dff6; font-size:12px; line-height:76px; text-align:center; }
+#status { display:none; position:absolute; right:84px; top:3px; width:104px; line-height:24px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#ffdbad; font-size:11px; text-align:right; }
+#topbar.updating #place { max-width:240px !important; }
+#comfort-view { display:none; position:absolute; left:18px; top:9px; width:480px; height:298px; font-size:12px; }
+#comfort-heading { height:24px; font:16px/24px "Segoe UI Semibold","Segoe UI",sans-serif; white-space:nowrap; }
+#comfort-help { position:relative; vertical-align:top; width:24px; height:24px; background-position:-232px -186px; }
+#comfort-help:hover, #comfort-help:focus { background-position:-256px -186px; }
+#comfort-close { top:0; right:-4px; }
+#comfort-site { display:block; position:absolute; right:29px; top:0; height:24px; line-height:24px; max-width:242px; padding-right:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-decoration:none; color:#bcd8f4; }
+#comfort-site:hover, #comfort-site:focus { color:#fff; text-decoration:underline; }
+#comfort-site i { position:absolute; right:0; top:7px; width:7px; height:11px; background:url(weather-ui.png) -347px -186px; }
+#comfort-days { position:absolute; left:0; top:31px; height:24px; width:482px; }
+#comfort-days button, #comfort-retry, #comfort-return { margin:0; padding:0; border:0; background:transparent url(weather-ui.png) no-repeat -192px -160px; color:#d5e7fb; font:11px/24px "Segoe UI",Arial,sans-serif; text-align:center; }
+#comfort-days button { float:left; width:42px; height:24px; margin-right:2px; }
+#comfort-days button.wide { width:63px; background-position:0 -160px; }
+#comfort-days button:hover, #comfort-days button:focus { background-position:-236px -160px; color:white; }
+#comfort-days button.wide:hover, #comfort-days button.wide:focus { background-position:-64px -160px; }
+#comfort-days button.chosen { background-position:-280px -160px; color:#142f48; font-family:"Segoe UI Semibold","Segoe UI",sans-serif; }
+#comfort-days button.wide.chosen { background-position:-128px -160px; }
+#comfort-plot { position:absolute; top:58px; left:0; width:480px; height:188px; }
+#comfort-headline { position:absolute; top:0; left:0; width:480px; height:58px; overflow:hidden; }
+#comfort-title { position:relative; font:27px/36px "Segoe UI Black","Segoe UI",sans-serif; white-space:nowrap; color:#f6f9ff; }
+#comfort-title span { position:relative; display:inline-block; white-space:nowrap; }
+#comfort-title i { position:relative; font-style:normal; }
+#comfort-caption { line-height:17px; color:#c3dbf3; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+#comfort-weather, #comfort-weather i { position:absolute; left:0; top:0; width:480px; height:36px; display:none; }
+#comfort-weather i { background:url(comfort-weather.png) repeat-x; height:100%; }
+#comfort-summary { position:absolute; width:190px; height:48px; top:59px; overflow:hidden; cursor:pointer; }
+.bubble-left, .bubble-right, .bubble-foot, .bubble-end { position:absolute; background:url(weather-ui.png) no-repeat; }
+.bubble-left { top:0; left:0; right:16px; bottom:16px; background-position:0 -408px; }
+.bubble-right { top:0; right:0; width:16px; bottom:16px; background-position:-304px -408px; }
+.bubble-foot { left:0; bottom:0; height:16px; right:16px; background-position:0 -520px; }
+.bubble-end { right:0; bottom:0; width:16px; height:16px; background-position:-304px -520px; }
+#comfort-toggle { display:block; position:absolute; top:0; left:0; width:100%; height:47px; margin:0; padding:0; border:0; background:transparent; color:white; text-align:left; }
+#hour-ring { left:7px; top:6px; width:36px; height:36px; }
+#hour-ring strong { font-size:15px; line-height:36px; }
+#comfort-time, #comfort-level { position:absolute; left:51px; white-space:nowrap; }
+#comfort-time { top:6px; line-height:17px; font-size:11px; color:#c4def6; }
+#comfort-level { top:22px; font:14px/19px "Segoe UI Semibold","Segoe UI",sans-serif; }
+#comfort-chevron { position:absolute; right:10px; top:12px; width:24px; height:24px; background:url(comfort-icons.png) 0 -28px; }
+#comfort-summary:hover #comfort-chevron, #comfort-toggle:focus #comfort-chevron { background-position:-48px -28px; }
+#comfort-summary.expanded #comfort-chevron { background-position:-24px -28px; }
+#comfort-summary.expanded:hover #comfort-chevron, #comfort-summary.expanded #comfort-toggle:focus #comfort-chevron { background-position:-72px -28px; }
+#comfort-factors { position:absolute; top:46px; left:13px; width:294px; display:none; }
+#comfort-factors span { position:relative; display:block; padding-left:23px; height:18px; font-size:12px; line-height:18px; color:#c0d8ef; white-space:nowrap; }
+#comfort-factors.has-hazards { top:43px; }
+#comfort-factors.has-hazards span { height:15px; line-height:15px; font-size:11px; }
+#comfort-factors i, #comfort-factors em { position:absolute; top:1px; left:0; width:16px; height:16px; background:url(comfort-icons.png) no-repeat; }
+#comfort-factors em { top:3px; left:auto; right:2px; width:12px; height:12px; }
+#comfort-factors.has-hazards i { top:0; }
+#comfort-factors.has-hazards em { top:2px; }
+#comfort-factors b { position:absolute; right:23px; top:0; max-width:151px; text-overflow:ellipsis; overflow:hidden; color:#f6fbff; font-family:"Segoe UI Semibold","Segoe UI",sans-serif; font-weight:normal; }
+#comfort-stem { position:absolute; width:2px; background:#59809e; }
+#comfort-bars, #comfort-axis { position:absolute; left:0; width:480px; }
+#comfort-bars { top:122px; height:65px; border-bottom:1px solid #496884; }
+#comfort-bars button { position:absolute; border:0; background:transparent; top:0; padding:0; margin:0; height:65px; }
+#comfort-bars button span { display:block; position:absolute; bottom:0; width:16px; background:url(weather-ui.png) no-repeat; }
+#comfort-bars button b { display:none; position:absolute; top:-5px; left:3px; width:10px; height:10px; background:url(weather-ui.png) -96px -232px; }
+#comfort-bars button.chosen b { display:block; }
+#comfort-axis { top:247px; height:16px; color:#b7d1ec; font-size:11px; }
+#comfort-axis span { position:absolute; text-align:center; line-height:16px; }
+#comfort-legend { position:absolute; left:0; top:271px; width:480px; border-top:1px solid #39536d; padding-top:6px; color:#deebf9; }
+#comfort-legend span { position:absolute; line-height:18px; font-size:11px; white-space:nowrap; }
+#comfort-legend i { display:inline-block; width:8px; height:8px; margin:0 5px 0 0; background-image:url(weather-ui.png); }
+#comfort-message { display:none; position:absolute; top:124px; width:480px; line-height:22px; font-size:13px; text-align:center; }
+#comfort-retry, #comfort-return { width:86px; height:24px; background-position:-324px -160px; }
+#comfort-retry:hover, #comfort-return:hover, #comfort-retry:focus, #comfort-return:focus { background-position:-412px -160px; color:#fff; }
+#comfort-retry { margin:12px auto; }
+#comfort-about { display:none; position:absolute; top:32px; width:480px; border-top:1px solid #39536d; }
+.about-title { margin:12px 0 3px; font:14px/19px "Segoe UI Semibold","Segoe UI",sans-serif; }
+.about-copy { font-size:12px; line-height:18px; color:#c9e0f6; }
+#comfort-scale { height:48px; margin:12px 0 10px; }
+#comfort-scale span { float:left; width:114px; margin-left:8px; padding-top:5px; border-top:4px solid; text-align:center; font-size:11px; color:#c9e0f6; }
+#comfort-scale span:first-child { margin-left:0; }
+#comfort-scale b { display:block; font:13px/17px "Segoe UI Semibold","Segoe UI",sans-serif; color:white; }
+#comfort-return { position:absolute; right:0; top:224px; }

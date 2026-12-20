@@ -1,13 +1,16 @@
 var WeatherGadget = (function () {
-    var locations = [{ name: "Харьковка, Оршанский район", lat: 54.44190663514991, lon: 30.41421211633299 }];
-    var active = 0;
-    var units = "C";
-    var intervalMinutes = 30;
-    var animateWeather = true;
-    var animationStartedAt = new Date().getTime();
-    var animatedLayers = [];
+    var options;
+    var animationStartedAt = 0;
+    var animatedLayer = null;
     var animationTimer = null;
+    var sleetTracks = [[6, 9], [8, 10]];
     var data = null;
+    var warningExpiry = 0;
+    var warningOpen = false;
+    var warningItems = [];
+    var warningPages = [];
+    var warningIndex = 0;
+    var comfortOpen = false;
     var forecasts = {};
     var lastAttempt = 0;
     var refreshStartTimer = null;
@@ -17,29 +20,15 @@ var WeatherGadget = (function () {
     var refreshRetryMs = 120000;
     var placeButtonTimer = null;
     var placeButtonOpacity = 48;
-    var hourlyOffset = 0;
-    var visibleHours = 8;
-    var hourlyPosition = 0;
-    var hourlyTimer = null;
-    var hourWidth = 62;
+    var forecastOffset = 0;
+    var visibleItems = 8;
+    var trackPosition = 0;
+    var trackTimer = null;
+    var itemWidth = 62;
     var dashboardHeight = 318;
     var frameCapHeight = 28;
     var frameMiddle = null;
     var frameBottom = null;
-    var metricsSection = 1;
-    var hourlySection = 2;
-    var allSections = metricsSection | hourlySection;
-    var openSections = allSections;
-    var fullMetricsHeight = 42;
-    var fullHourlyHeight = 81;
-    var fullMetricsHeadingHeight = 17;
-    var fullHourlyHeadingHeight = 27;
-    var frameWithoutSections = dashboardHeight - fullMetricsHeight - fullHourlyHeight - fullMetricsHeadingHeight - fullHourlyHeadingHeight;
-    var sectionLayout = null;
-    var sectionTimer = null;
-    var foldedHeadingsVisible = false;
-    var hideHeadingsTimer = null;
-    var hideHeadingsDelay = 2000;
 
     function element(id) { return document.getElementById(id); }
     function value(key) { return System.Gadget.Settings.readString(key); }
@@ -62,7 +51,7 @@ var WeatherGadget = (function () {
     function format(number, digits) { return Number(number).toFixed(digits).replace(".", ","); }
     function degrees(celsius) {
         if (celsius === null || celsius === undefined || isNaN(Number(celsius))) { return "—°"; }
-        var number = units === "F" ? Number(celsius) * 9 / 5 + 32 : Number(celsius);
+        var number = options.units === "F" ? Number(celsius) * 9 / 5 + 32 : Number(celsius);
         number = Math.round(number);
         return (number > 0 ? "+" : number < 0 ? "\u2212" : "") + Math.abs(number) + "°";
     }
@@ -73,119 +62,131 @@ var WeatherGadget = (function () {
         if (kind === "uv") { return value <= 2 ? "none" : value <= 5 ? "low" : value <= 7 ? "average" : value <= 10 ? "strong" : "uv-extreme"; }
         return "none";
     }
-    function gaugeFrame(length) {
-        var frame = Math.round(Number(length) / 3);
-        return isNaN(frame) ? 0 : Math.max(0, Math.min(70, frame));
+    function metric(kind, id, value, description, tone, fraction, hint) {
+        var tile = element("metric-" + kind);
+        var available = typeof value === "number" && isFinite(value);
+        tile.className = "metric metric-" + kind + (available ? "" : " unavailable");
+        var label = available && description ? description.toLowerCase() : "";
+        write(id, available ? (kind === "wind" ? format(value, 1) : value) : "—");
+        write(kind + "-description", label || "—");
+        tile.title = available ? (label ? label + "\n" : "") + hint : "Нет данных";
+        var colors = { green: 1, none: 1, yellow: 2, low: 2, orange: 3, moderate: 3, average: 3, red: 4, strong: 4, storm: 4, extreme: 4, purple: 5, "uv-extreme": 5 };
+        var row = 25 + 6 * (colors[tone] || 0);
+        var scaled = available && typeof fraction === "number" && isFinite(fraction);
+        fraction = scaled ? Math.max(0, Math.min(1, fraction)) : 0;
+        var position = Math.round(fraction * 67);
+        var marker = element(kind + "-marker").style;
+        marker.display = scaled ? "" : "none";
+        marker.backgroundPosition = "-76px -" + row + "px";
+        marker.left = position + "px";
+        var fill = element(kind + "-scale").style;
+        fill.backgroundPosition = "0px -" + row + "px";
+        fill.width = (position ? position + 2 : 0) + "px";
     }
-    function showGauge(valueId, kind, gauge, value, defaultLength) {
-        if (value === null || value === undefined) { clearGauge(valueId); return; }
-        var tone = gaugeTone(kind, value, gauge);
-        var length = gauge && gauge.length !== null && gauge.length !== undefined ? gauge.length : defaultLength;
-        var segment = gauge && gauge.segment !== null && gauge.segment !== undefined ? Math.max(0, Math.min(2, gauge.segment)) : 1;
-        var marker = gauge && gauge.markerOffset !== null && gauge.markerOffset !== undefined ? gauge.markerOffset : defaultLength;
-        var frame = gaugeFrame(kind === "pressure" ? marker : length);
-        var file = kind === "pressure"
-            ? "metric-pressure-" + tone + "-" + segment + ".png"
-            : "metric-status-" + tone + ".png";
-        var icon = element(valueId).parentNode;
-        icon.style.backgroundImage = "url(" + file + ")";
-        icon.style.backgroundPosition = (-(kind === "pressure" ? 44 : 40) * frame) + "px 0px";
+    function pressurePosition(gauge, description) {
+        // Yandex measures pressure from the end of the arc against the local norm
+        if (typeof gauge.markerOffset === "number") { return 1 - gauge.markerOffset / 210; }
+        var segment = gauge.segment;
+        if (typeof segment !== "number") {
+            var levels = { "пониженное": 0, "в норме": 1, "повышенное": 2 };
+            segment = levels[(description || "").toLowerCase()];
+        }
+        return typeof segment === "number" ? (segment + 0.5) / 3 : null;
     }
-    function clearGauge(id) {
-        var style = element(id).parentNode.style;
-        style.backgroundImage = "";
-        style.backgroundPosition = "";
-        write(id, "—");
+    function renderMetrics(weather) {
+        var wind = weather.wind;
+        var windHint = "Шкала скорости ветра от 0 до 33 м/с";
+        if (typeof weather.windGust === "number") { windHint = "Порывы до " + format(weather.windGust, 1) + " м/с\n" + windHint; }
+        metric("wind", "wind", wind, weather.windDescription, weather.windColor, wind / 33, windHint);
+        metric("humidity", "humidity", weather.humidity, weather.humidityDescription, weather.humidityColor, weather.humidity / 100, "Относительная влажность");
+        var pressure = weather.pressureGauge || {};
+        var uv = weather.uvGauge || {};
+        var magnetic = weather.magneticGauge || {};
+        var position = pressurePosition(pressure, weather.pressureDescription);
+        metric("pressure", "pressure", weather.pressure, weather.pressureDescription, pressure.tone, position, weather.pressure + " мм рт. ст.");
+        metric("uv", "uv-index", weather.uvIndex, weather.uvDescription, gaugeTone("uv", weather.uvIndex, uv),
+            typeof uv.length === "number" ? uv.length / 210 : weather.uvIndex / 12, "Ультрафиолетовый индекс");
+        metric("magnetic", "magnetic-index", weather.magneticIndex, weather.magneticDescription, gaugeTone("magnetic", weather.magneticIndex, magnetic),
+            typeof magnetic.length === "number" ? magnetic.length / 210 : weather.magneticIndex / 9, "Магнитное поле");
     }
     function iconIndex(condition, code, index, night) {
         if (index !== null && index !== undefined && !isNaN(Number(index)) && index >= 0 && index <= 27) { return Number(index); }
-        var name = (String(condition || "") + " " + String(code || "")).toLowerCase();
-        if (/гроз|thunder/.test(name)) { return 20; }
-        if (/снег|snow/.test(name)) { return 16; }
-        if (/дожд|лив|rain|showers/.test(name)) { return 13; }
+        var name = String(condition || "").toLowerCase();
+        // A fresh precipitation report can disagree with the older observation code
+        if (code && !/снег|дожд|ливень|град|гроз|ясно|облач|пасмурно/.test(name)) { name = String(code).toLowerCase(); }
+        var hail = /град|hail/.test(name);
+        var rain = /дожд|ливень|rain|showers/.test(name);
+        if (/гроз|thunder/.test(name)) { return hail ? 22 : rain ? 21 : 20; }
+        if (hail) { return 19; }
+        if (/sleet|wet[_-]snow|снег с дожд|дождь со снег/.test(name)) { return 18; }
+        var light = /слабый|небольшой|light[_-]/.test(name);
+        var heavy = /сильный|ливень|снегопад|heavy[_-]|showers/.test(name);
+        var strength = light ? 0 : heavy ? 2 : 1;
+        if (/снег|snow/.test(name)) { return 15 + strength; }
+        if (rain) { return 12 + strength; }
         if (/ясно|clear/.test(name)) { return night ? 27 : 26; }
         if (/малооблач|переменн|partly/.test(name)) { return night ? 24 : 23; }
         return 25;
     }
-    function setIcon(node, condition, code, index, night, size, motion) {
+    function setIcon(node, condition, code, index, night, size) {
         var selected = iconIndex(condition, code, index, night);
-        var particles = WeatherParticles[size] && WeatherParticles[size][selected];
-        var split = particles && animateWeather && motion;
-        node.innerHTML = "";
-        node.style.width = size + "px";
-        node.style.height = size + "px";
-        node.style.backgroundImage = "url(yandex-weather-" + (split ? "base" : "icons") + "-" + size + ".png)";
-        node.style.backgroundPosition = (-selected * size) + "px 0px";
-        node.setAttribute("data-weather-icon", selected);
+        var animate = size === 64 && options.animateWeather;
+        var falling = animate && selected < 20;
         node.title = condition || "Погода";
-        if (split) {
-            for (var part = 0; part < particles.length; part++) {
-                var bounds = particles[part];
-                var overlay = document.createElement("span");
-                overlay.className = "wx-precip";
-                overlay.style.width = bounds[2] + "px";
-                overlay.style.height = bounds[3] + "px";
-                overlay.style.left = bounds[0] + "px";
-                overlay.style.top = bounds[1] + "px";
-                overlay.style.backgroundImage = "url(yandex-weather-precip-" + size + ".png)";
-                overlay.style.backgroundPosition = (-(selected * size + bounds[0])) + "px " + (-bounds[1]) + "px";
-                node.appendChild(overlay);
-                var snow = selected >= 3 && selected <= 5 || selected >= 9 && selected <= 11 || selected >= 15 && selected <= 17 || selected === 18 && part === 0;
-                var hail = selected === 19 || selected === 22;
-                var start = Math.round(size * 0.12);
-                var bottom = size - 2;
-                animatedLayers.push({ node: overlay, left: bounds[0], top: bounds[1], height: bounds[3], snow: snow, cycle: snow ? 1450 : hail ? 840 : 760, shift: part * (snow ? 400 : 245), start: start, travel: start + bottom - bounds[1] - bounds[3], fadeEnd: bottom, fadeBand: Math.max(4, Math.round(size * 0.1)), opacity: -1 });
-            }
+        if (size === 64) { node.className = falling ? "wx-icon falling" : "wx-icon"; }
+        if (animate && selected >= 20 && selected <= 22) {
+            node.style.backgroundImage = "url(weather-storm-" + selected + ".png)";
+            node.style.backgroundPosition = "0px 0px";
+            animatedLayer = { node: node, storm: true, frame: -1 };
+            return;
+        }
+        node.style.backgroundImage = "url(yandex-weather-icons-" + size + ".png)";
+        node.style.backgroundPosition = (-selected * size) + "px 0px";
+        if (falling) {
+            // Day, night and overcast icons share the same six precipitation tracks
+            var track = selected < 18 ? selected % 6 : selected - 12;
+            animatedLayer = { node: element("weather-motion"), track: track, frame: -1 };
+            if (selected === 18) { animatedLayer.sleet = [0, Math.floor(Math.random() * 2)]; }
         }
     }
     function updateAnimationTimer() {
-        if (animatedLayers.length && animationTimer === null) {
-            animationStartedAt = new Date().getTime();
+        var active = animatedLayer && !comfortOpen && !warningOpen;
+        if (active && animationTimer === null) {
+            animatedLayer.frame = -1;
             animationTimer = setInterval(animateIcons, 30);
-        } else if (!animatedLayers.length && animationTimer !== null) {
+        } else if (!active && animationTimer !== null) {
             clearInterval(animationTimer);
             animationTimer = null;
         }
+        if (active) { animateIcons(); }
     }
     function animateIcons() {
-        var elapsed = new Date().getTime() - animationStartedAt;
-        for (var i = 0; i < animatedLayers.length; i++) {
-            var layer = animatedLayers[i];
-            var progress = ((elapsed + layer.shift) % layer.cycle) / layer.cycle;
-            var offset = -layer.start + progress * layer.travel;
-            var entrance = Math.min(1, progress / 0.17);
-            var exit = Math.max(0, Math.min(1, (layer.fadeEnd - layer.top - layer.height - offset) / layer.fadeBand));
-            var opacity = Math.round(100 * entrance * exit);
-            layer.node.style.top = (layer.top + Math.round(offset)) + "px";
-            if (layer.snow) { layer.node.style.left = (layer.left + Math.round(Math.sin(progress * Math.PI * 2) * 2)) + "px"; }
-            if (opacity !== layer.opacity) { layer.node.style.filter = "alpha(opacity=" + opacity + ")"; layer.opacity = opacity; }
+        if (!animatedLayer) { return; }
+        var now = new Date().getTime();
+        if (animatedLayer.frame < 0 || now < animationStartedAt) { animationStartedAt = now; }
+        var frame = Math.floor((now - animationStartedAt) / 30);
+        var previousFrame = animatedLayer.frame;
+        if (previousFrame === frame) { return; }
+        animatedLayer.frame = frame;
+        var column = frame % 60;
+        var half = Math.floor(frame / 60);
+        if (animatedLayer.storm) {
+            animatedLayer.node.style.backgroundPosition = -64 * column + "px " + -64 * (half % 6) + "px";
+            return;
         }
+        var row = half % 2;
+        var track = animatedLayer.track;
+        var sleet = animatedLayer.sleet;
+        if (sleet) {
+            // Randomize only new falls so particles crossing the seam keep their trajectories
+            if (half !== Math.floor(previousFrame / 60)) { sleet[row] = Math.floor(Math.random() * 2); }
+            track = sleetTracks[sleet[0]][sleet[1]];
+        }
+        animatedLayer.node.style.backgroundPosition = (-48 * column) + "px " + (-40 * track - 20 * row) + "px";
     }
-    function location() { return locations[active]; }
+    function location() { return options.locations[options.active]; }
     function weatherUrl() {
         return WeatherParser.weatherUrl(location());
-    }
-    function loadSettings() {
-        var count = parseInt(value("locationCount"), 10);
-        var saved = [];
-        if (count > 0 && count <= 10) {
-            for (var i = 0; i < count; i++) {
-                var name = value("location" + i + "Name");
-                var lat = parseFloat(value("location" + i + "Lat"));
-                var lon = parseFloat(value("location" + i + "Lon"));
-                if (name && !isNaN(lat) && !isNaN(lon)) {
-                    saved.push({ name: name, lat: lat, lon: lon, autoName: value("location" + i + "AutoName") === "true" });
-                }
-            }
-        }
-        if (saved.length) { locations = saved; }
-        active = parseInt(value("activeLocation"), 10) || 0;
-        if (active < 0 || active >= locations.length) { active = 0; }
-        var savedUnits = value("units");
-        if (/^(C|F)$/.test(savedUnits)) { units = savedUnits; }
-        var savedInterval = parseInt(value("intervalMinutes"), 10);
-        if (savedInterval === 15 || savedInterval === 30 || savedInterval === 60) { intervalMinutes = savedInterval; }
-        animateWeather = value("animateWeather") !== "false";
     }
     function cacheKey(place) { return "cache_" + place.lat + "_" + place.lon; }
     function readCacheText(key) {
@@ -242,6 +243,17 @@ var WeatherGadget = (function () {
                 var period = forecast.periods[p];
                 if (!period || typeof period.name !== "string" || typeof period.temperature !== "number") { return null; }
             }
+            if (forecast.condition === "Погода" && forecast.conditionCode) {
+                forecast.condition = WeatherParser.conditionName(forecast.conditionCode);
+            }
+            if (type.call(forecast.days) !== "[object Array]") { forecast.days = []; }
+            for (var d = 0; d < forecast.days.length; d++) {
+                var day = forecast.days[d];
+                if (!day || typeof day.title !== "string" || typeof day.high !== "number" || typeof day.low !== "number") {
+                    forecast.days = [];
+                    break;
+                }
+            }
             return forecast;
         } catch (error) { return null; }
     }
@@ -252,6 +264,7 @@ var WeatherGadget = (function () {
     }
     function forgetRemovedPlaces(previous) {
         var saved = {};
+        var locations = options.locations;
         for (var i = 0; i < locations.length; i++) { saved[cacheKey(locations[i])] = true; }
         for (var j = 0; j < previous.length; j++) {
             var key = cacheKey(previous[j]);
@@ -266,7 +279,10 @@ var WeatherGadget = (function () {
         try {
             var compact = {
                 temperature: data.temperature, feelsLike: data.feelsLike, condition: data.condition, outlook: data.outlook, iconIndex: data.iconIndex,
-                conditionCode: data.conditionCode, placeName: data.placeName, wind: data.wind,
+                conditionCode: data.conditionCode, placeName: data.placeName, wind: data.wind, windGust: data.windGust,
+                windDescription: data.windDescription, windColor: data.windColor,
+                humidityDescription: data.humidityDescription, humidityColor: data.humidityColor,
+                warnings: data.warnings, comfort: data.comfort,
                 pressure: data.pressure, pressureDescription: data.pressureDescription,
                 pressureGauge: data.pressureGauge ? { tone: data.pressureGauge.tone, segment: data.pressureGauge.segment, markerOffset: data.pressureGauge.markerOffset } : null,
                 humidity: data.humidity, isNight: data.isNight,
@@ -274,7 +290,7 @@ var WeatherGadget = (function () {
                 uvGauge: data.uvGauge ? { tone: data.uvGauge.tone, length: data.uvGauge.length } : null,
                 magneticIndex: data.magneticIndex, magneticDescription: data.magneticDescription,
                 magneticGauge: data.magneticGauge ? { tone: data.magneticGauge.tone, length: data.magneticGauge.length } : null,
-                hours: [], periods: data.periods.slice(0, 3), updatedAt: data.updatedAt
+                hours: [], days: (data.days || []).slice(0, 10), periods: data.periods.slice(0, 3), updatedAt: data.updatedAt
             };
             for (var h = 0; h < data.hours.length && h < 8; h++) {
                 var hour = data.hours[h];
@@ -282,18 +298,6 @@ var WeatherGadget = (function () {
             }
             writeCacheText(cacheKey(location()), JSON.stringify({ lat: location().lat, lon: location().lon, weather: compact }));
         } catch (error) { }
-    }
-    function applyAppearance() {
-        var width = 516;
-        document.body.className = locations.length > 1 ? "has-locations" : "";
-        document.body.style.width = width + "px";
-        document.body.style.height = dashboardHeight + "px";
-        document.documentElement.style.width = width + "px";
-        document.documentElement.style.height = dashboardHeight + "px";
-        element("card").style.width = (width - 8) + "px";
-        var placeWidth = width - 140 - (locations.length > 1 ? 18 : 0);
-        element("place").style.maxWidth = placeWidth + "px";
-        showSections(sectionLayout);
     }
     function drawFrame(height) {
         // Align the center-scaled strip to whole pixels and overlap its ends
@@ -311,142 +315,31 @@ var WeatherGadget = (function () {
         frameMiddle.top = frameCapHeight - (dashboardHeight - height) / 2;
         frameBottom.top = height - frameCapHeight;
     }
-    function showSections(layout) {
-        sectionLayout = layout;
-        var metricsHeight = Math.round(layout.metrics);
-        var hourlyHeight = Math.round(layout.hourly);
-        var metricsHeadingHeight = Math.round(layout.metricsHeading);
-        var hourlyHeadingHeight = Math.round(layout.hourlyHeading);
-        var trailingSpace = hourlyHeadingHeight + hourlyHeight + (metricsHeight ? 0 : metricsHeadingHeight);
-        // Keep the last visible panel inside the rounded frame corners
-        var cornerSpace = Math.max(7 - trailingSpace, Math.min(7, fullHourlyHeight - hourlyHeight, hourlyHeight));
-        var height = frameWithoutSections + metricsHeight + hourlyHeight + metricsHeadingHeight + hourlyHeadingHeight + cornerSpace;
-        element("metrics-heading").style.height = metricsHeadingHeight + "px";
-        element("hourly-heading").style.height = hourlyHeadingHeight + "px";
-        var metricsStyle = element("metrics").style;
-        var hourlyStyle = element("hourly-body").style;
-        metricsStyle.height = metricsHeight + "px";
-        metricsStyle.display = metricsHeight ? "" : "none";
-        hourlyStyle.height = hourlyHeight + "px";
-        hourlyStyle.display = hourlyHeight ? "" : "none";
-        drawFrame(height);
+    function showSections() {
+        // Keep six extra pixels above the rounded corners when the forecast is hidden
+        var height = dashboardHeight - (options.showMetrics ? 0 : 62) - (options.showForecast ? 0 : 98);
+        element("metrics").style.display = options.showMetrics ? "" : "none";
+        element("hourly-section").style.display = options.showForecast ? "" : "none";
+        write("forecast-label", options.daily ? "Ближайшие дни" : "Ближайшие часы");
+        var previous = options.daily ? "Предыдущие дни" : "Предыдущие часы";
+        var next = options.daily ? "Следующие дни" : "Следующие часы";
+        element("hourly-prev").title = previous;
+        element("hourly-prev").setAttribute("aria-label", previous);
+        element("hourly-next").title = next;
+        element("hourly-next").setAttribute("aria-label", next);
+        drawFrame(comfortOpen ? dashboardHeight : height);
         element("card").style.height = (height - 8) + "px";
-    }
-    function sectionOpen(section) { return (openSections & section) !== 0; }
-    function targetSectionLayout() {
-        var metricsOpen = sectionOpen(metricsSection);
-        var hourlyOpen = sectionOpen(hourlySection);
-        return {
-            metrics: metricsOpen ? fullMetricsHeight : 0,
-            hourly: hourlyOpen ? fullHourlyHeight : 0,
-            metricsHeading: metricsOpen || foldedHeadingsVisible ? fullMetricsHeadingHeight : 0,
-            hourlyHeading: hourlyOpen || foldedHeadingsVisible ? fullHourlyHeadingHeight : 0
-        };
-    }
-    function updateSectionControl(id, name, expanded) {
-        var button = element(id);
-        button.setAttribute("aria-expanded", String(expanded));
-        button.title = (expanded ? "Свернуть " : "Развернуть ") + name;
-    }
-    function updateSectionControls() {
-        updateSectionControl("metrics-toggle", "показатели погоды", sectionOpen(metricsSection));
-        updateSectionControl("hourly-toggle", "почасовой прогноз", sectionOpen(hourlySection));
-        element("hourly-section").className = sectionOpen(hourlySection) ? "" : "folded";
-    }
-    function loadSections() {
-        var saved = value("openSections");
-        if (/^[0-3]$/.test(saved)) {
-            openSections = Number(saved);
-        } else {
-            var oldLevel = value("sectionLevel");
-            if (oldLevel === "0") { openSections = 0; }
-            if (oldLevel === "1") { openSections = metricsSection; }
-        }
-        foldedHeadingsVisible = openSections !== allSections;
-        sectionLayout = targetSectionLayout();
-        updateSectionControls();
-    }
-    function animateSections() {
-        if (sectionTimer !== null) { clearInterval(sectionTimer); sectionTimer = null; }
-        var from = sectionLayout;
-        var target = targetSectionLayout();
-        var metricsDelta = target.metrics - from.metrics;
-        var hourlyDelta = target.hourly - from.hourly;
-        var metricsHeadingDelta = target.metricsHeading - from.metricsHeading;
-        var hourlyHeadingDelta = target.hourlyHeading - from.hourlyHeading;
-        var distance = Math.max(Math.abs(metricsDelta), Math.abs(hourlyDelta), Math.abs(metricsHeadingDelta), Math.abs(hourlyHeadingDelta));
-        if (!distance) { return; }
-        var duration = 150 + distance;
-        var startedAt = new Date().getTime();
-        sectionTimer = setInterval(function () {
-            var progress = Math.max(0, Math.min(1, (new Date().getTime() - startedAt) / duration));
-            var eased = progress * progress * (3 - 2 * progress);
-            showSections({
-                metrics: from.metrics + metricsDelta * eased,
-                hourly: from.hourly + hourlyDelta * eased,
-                metricsHeading: from.metricsHeading + metricsHeadingDelta * eased,
-                hourlyHeading: from.hourlyHeading + hourlyHeadingDelta * eased
-            });
-            if (progress === 1) { clearInterval(sectionTimer); sectionTimer = null; }
-        }, 16);
-    }
-    function cancelHeadingHide() {
-        if (hideHeadingsTimer === null) { return; }
-        clearTimeout(hideHeadingsTimer);
-        hideHeadingsTimer = null;
-    }
-    function hideHeadingsLater() {
-        if (!foldedHeadingsVisible || hideHeadingsTimer !== null) { return; }
-        hideHeadingsTimer = setTimeout(function () {
-            hideHeadingsTimer = null;
-            foldedHeadingsVisible = false;
-            animateSections();
-        }, hideHeadingsDelay);
-    }
-    function revealHeadings() {
-        cancelHeadingHide();
-        if (foldedHeadingsVisible) { return; }
-        foldedHeadingsVisible = true;
-        animateSections();
-    }
-    function nearHeading(event, id) {
-        var bounds = element(id).getBoundingClientRect();
-        return event.clientX >= bounds.left && event.clientX < bounds.right &&
-            event.clientY >= bounds.top - 12 && event.clientY < bounds.bottom + 4;
-    }
-    function trackHeadingHover(event) {
-        if (openSections === allSections) { return; }
-        event = event || window.event;
-        if ((!sectionOpen(metricsSection) && nearHeading(event, "metrics-heading")) ||
-            (!sectionOpen(hourlySection) && nearHeading(event, "hourly-heading"))) {
-            revealHeadings();
-        } else {
-            hideHeadingsLater();
-        }
-    }
-    function toggleSection(section) {
-        openSections ^= section;
-        updateSectionControls();
-        store("openSections", openSections);
-        cancelHeadingHide();
-        if (!sectionOpen(section)) { foldedHeadingsVisible = true; }
-        if (openSections === allSections) { foldedHeadingsVisible = false; }
-        animateSections();
-        hideHeadingsLater();
-    }
-    function bindSectionButton(id, section) {
-        var button = element(id);
-        button.onclick = function () { toggleSection(section); };
-        button.onfocus = function () { if (!sectionOpen(section)) { revealHeadings(); } };
-        button.onblur = hideHeadingsLater;
     }
     function clearWeather() {
         write("temperature", "—°");
+        element("temperature").className = "";
+        element("current").className = "";
         write("condition", "Загрузка погоды");
+        element("condition").title = "";
         write("outlook", "");
         element("outlook").title = "";
         write("feels", "");
-        element("weather-icon").innerHTML = "";
+        element("weather-icon").className = "wx-icon";
         element("weather-icon").style.backgroundImage = "none";
         element("weather-icon").title = "";
         for (var i = 0; i < 3; i++) {
@@ -454,120 +347,267 @@ var WeatherGadget = (function () {
             write("period-temp-" + i, "—°");
             element("period-icon-" + i).style.backgroundImage = "none";
         }
-        write("wind", "—");
-        write("humidity", "—");
-        clearGauge("pressure");
-        write("pressure-description", "—");
-        clearGauge("uv-index");
-        write("uv-description", "—");
-        clearGauge("magnetic-index");
-        write("magnetic-description", "—");
+        renderMetrics({});
         element("hourly").innerHTML = "";
-        if (hourlyTimer) { clearInterval(hourlyTimer); hourlyTimer = null; }
-        hourlyPosition = 0;
+        if (trackTimer) { clearInterval(trackTimer); trackTimer = null; }
+        trackPosition = 0;
         element("hourly-prev").disabled = true;
         element("hourly-next").disabled = true;
     }
-    function updateHourlyControls() {
-        var maximum = data ? Math.max(0, data.hours.length - visibleHours) : 0;
-        element("hourly-prev").disabled = hourlyOffset === 0;
-        element("hourly-next").disabled = hourlyOffset === maximum;
+    function forecastItems() {
+        return data && (options.daily ? data.days : data.hours) || [];
     }
-    function moveHourlyTrack(position) {
-        hourlyPosition = position;
+    function updateForecastControls() {
+        var maximum = Math.max(0, forecastItems().length - visibleItems);
+        element("hourly-prev").disabled = forecastOffset === 0;
+        element("hourly-next").disabled = forecastOffset === maximum;
+    }
+    function moveForecastTrack(position) {
+        trackPosition = position;
         element("hourly-track").style.left = -Math.round(position) + "px";
     }
-    function renderHours() {
-        if (hourlyTimer) { clearInterval(hourlyTimer); hourlyTimer = null; }
-        var hours = data ? data.hours : [];
-        var maximum = Math.max(0, hours.length - visibleHours);
-        hourlyOffset = Math.max(0, Math.min(hourlyOffset, maximum));
-        updateHourlyControls();
-        var hourHtml = "";
-        for (var h = 0; h < hours.length; h++) {
-            var hour = hours[h];
-            if (hour.event) {
+    function dayCard(day, index) {
+        var weekday = day.title.charAt(0).toUpperCase() + day.title.substring(1);
+        var date = day.date ? Number(day.date.substr(8, 2)) : Number(day.subtitle) || day.subtitle;
+        var label = day.subtitle === "Сегодня" ? "Сегодня" : weekday + (date ? ", " + date : "");
+        var description = weekday + (day.date ? ", " + day.date.split("-").reverse().join(".") : "");
+        if (day.condition) { description += "\n" + day.condition; }
+        description += "\nДнём " + degrees(day.high) + " · Ночью " + degrees(day.low);
+        return '<div class="hour-item day-item" title="' + safe(description) + '"><span class="hour-time">' + safe(label) +
+            '</span><span class="symbol wx-icon" id="hour-icon-' + index + '"></span><span class="day-high">' +
+            degrees(day.high) + '</span><span class="day-low">' + degrees(day.low) + '</span></div>';
+    }
+    function renderForecast() {
+        if (trackTimer) { clearInterval(trackTimer); trackTimer = null; }
+        var items = forecastItems();
+        var maximum = Math.max(0, items.length - visibleItems);
+        forecastOffset = Math.max(0, Math.min(forecastOffset, maximum));
+        updateForecastControls();
+        var cards = "";
+        for (var h = 0; h < items.length; h++) {
+            var hour = items[h];
+            if (options.daily) {
+                cards += dayCard(hour, h);
+            } else if (hour.event) {
                 var event = hour.event === "sunrise" ? "sunrise" : "sunset";
-                hourHtml += '<div class="hour-item hour-sun"><span class="hour-time">' + safe(hour.time) + '</span><span class="sun-icon ' + event + '-icon"></span><span class="hour-temp">' + (event === "sunrise" ? "Восход" : "Закат") + '</span></div>';
+                cards += '<div class="hour-item hour-sun"><span class="hour-time">' + safe(hour.time) + '</span><span class="sun-icon ' + event + '-icon"></span><span class="hour-temp">' + (event === "sunrise" ? "Восход" : "Закат") + '</span></div>';
             } else {
                 var chance = hour.precipitationProbability;
-                hourHtml += '<div class="hour-item"><span class="hour-time">' + safe(hour.time) + '</span><span class="symbol wx-icon" id="hour-icon-' + h + '"></span><span class="hour-chance" title="Вероятность осадков">' + (chance === null || chance === undefined ? "" : chance + "%") + '</span><span class="hour-temp">' + degrees(hour.temperature) + '</span></div>';
+                cards += '<div class="hour-item"><span class="hour-time">' + safe(hour.time) + '</span><span class="symbol wx-icon" id="hour-icon-' + h + '"></span><span class="hour-chance" title="Вероятность осадков">' + (chance === null || chance === undefined ? "" : chance + "%") + '</span><span class="hour-temp">' + degrees(hour.temperature) + '</span></div>';
             }
         }
-        element("hourly").innerHTML = '<div id="hourly-track" style="width:' + hours.length * hourWidth + 'px">' + hourHtml + '</div>';
-        moveHourlyTrack(hourlyOffset * hourWidth);
-        for (var hi = 0; hi < hours.length; hi++) {
-            var hourly = hours[hi];
-            if (!hourly.event) { setIcon(element("hour-icon-" + hi), hourly.condition, "", hourly.iconIndex, hourly.hour < 6 || hourly.hour >= 20, 32); }
+        if (options.daily && !items.length) {
+            element("hourly").innerHTML = '<div class="forecast-empty">Прогноз по дням недоступен</div>';
+            return;
+        }
+        element("hourly").innerHTML = '<div id="hourly-track" style="width:' + items.length * itemWidth + 'px">' + cards + '</div>';
+        moveForecastTrack(forecastOffset * itemWidth);
+        for (var hi = 0; hi < items.length; hi++) {
+            var hourly = items[hi];
+            if (!hourly.event) {
+                var icon = element("hour-icon-" + hi);
+                setIcon(icon, hourly.condition, "", hourly.iconIndex, !options.daily && (hourly.hour < 6 || hourly.hour >= 20), 32);
+                if (options.daily) { icon.title = icon.parentNode.title; }
+            }
         }
     }
-    function scrollHours(amount) {
-        var maximum = data ? Math.max(0, data.hours.length - visibleHours) : 0;
-        var next = Math.max(0, Math.min(hourlyOffset + amount, maximum));
-        if (next === hourlyOffset) { return; }
-        hourlyOffset = next;
-        updateHourlyControls();
-        if (hourlyTimer) { clearInterval(hourlyTimer); }
-        var from = hourlyPosition;
-        var to = hourlyOffset * hourWidth;
+    function scrollForecast(amount) {
+        var maximum = Math.max(0, forecastItems().length - visibleItems);
+        var next = Math.max(0, Math.min(forecastOffset + amount, maximum));
+        if (next === forecastOffset) { return; }
+        forecastOffset = next;
+        updateForecastControls();
+        if (trackTimer) { clearInterval(trackTimer); }
+        var from = trackPosition;
+        var to = forecastOffset * itemWidth;
         var startedAt = new Date().getTime();
-        hourlyTimer = setInterval(function () {
+        trackTimer = setInterval(function () {
             var progress = Math.max(0, Math.min(1, (new Date().getTime() - startedAt) / 220));
             var eased = progress * progress * (3 - 2 * progress);
-            moveHourlyTrack(from + (to - from) * eased);
-            if (progress === 1) { clearInterval(hourlyTimer); hourlyTimer = null; }
+            moveForecastTrack(from + (to - from) * eased);
+            if (progress === 1) { clearInterval(trackTimer); trackTimer = null; }
         }, 16);
     }
-    function wheelHours(event) {
-        if (!sectionOpen(hourlySection)) { return; }
+    function wheelForecast(event) {
+        if (!options.showForecast) { return; }
         event = event || window.event;
         if (!event.wheelDelta) { return; }
-        scrollHours(event.wheelDelta < 0 ? 1 : -1);
+        scrollForecast(event.wheelDelta < 0 ? 1 : -1);
         event.returnValue = false;
         return false;
     }
+    function showWarningPage(index) {
+        var page = warningPages[index];
+        if (!page) { return; }
+        warningIndex = index;
+        var item = page.item;
+        write("warning-heading", item.heading);
+        element("warning-heading").style.fontSize = item.fontSize;
+        element("warning-list").className = item.short ? "short" : "";
+        element("warning-text").innerHTML = item.html;
+        element("warning-text").style.top = -page.offset + "px";
+        write("warning-count", (index + 1) + " / " + warningPages.length);
+        element("warning-nav").style.display = warningPages.length > 1 ? "block" : "none";
+        element("warning-prev").disabled = index === 0;
+        element("warning-next").disabled = index === warningPages.length - 1;
+    }
+    function layoutWarnings() {
+        var previous = warningPages[warningIndex];
+        var heading = element("warning-heading");
+        var body = element("warning-text");
+        var height = element("warning-body").clientHeight;
+        warningPages = [];
+        warningIndex = 0;
+        element("warning-list").className = "";
+        for (var i = 0; i < warningItems.length; i++) {
+            var item = warningItems[i];
+            heading.innerText = item.title;
+            heading.style.fontSize = "";
+            if (heading.scrollWidth > heading.clientWidth) { heading.style.fontSize = "15px"; }
+            var longTitle = heading.scrollWidth > heading.clientWidth;
+            item.heading = longTitle ? "Предупреждение" : item.title;
+            item.fontSize = heading.style.fontSize;
+            item.html = safe((longTitle ? item.title + "\n" : "") + item.summary).replace(/\n/g, "<br />");
+            body.innerHTML = item.html;
+            // Each page fits three whole lines in the visible panel
+            var textHeight = body.offsetHeight;
+            item.short = textHeight <= height * 2 / 3;
+            var count = height ? Math.max(1, Math.ceil(textHeight / height)) : 1;
+            for (var j = 0; j < count; j++) {
+                var offset = j * height;
+                if (previous && previous.item.title === item.title && previous.item.expires === item.expires && offset <= previous.offset) {
+                    warningIndex = warningPages.length;
+                }
+                warningPages.push({ item: item, offset: offset });
+            }
+        }
+        showWarningPage(warningIndex);
+    }
+    function showWarnings() {
+        var warnings = data && data.warnings || [];
+        var now = new Date().getTime();
+        var details = [];
+        var first = null;
+        warningItems = [];
+        warningExpiry = 0;
+        for (var i = 0; i < warnings.length; i++) {
+            var item = warnings[i];
+            if (!item || !item.title || !(item.expires > now)) { continue; }
+            if (!first) { first = item; }
+            if (!warningExpiry || item.expires < warningExpiry) { warningExpiry = item.expires; }
+            var summary = (item.summary || "").replace(/\u00a0/g, " ").replace(/\. +(Действует )/, ".\n$1");
+            if (!summary) {
+                summary = item.message || "";
+                if (item.until) { summary += (summary ? "\n" : "") + "Действует " + item.until; }
+            }
+            warningItems.push({ title: item.title, expires: item.expires, summary: summary });
+            details.push(item.title + (summary ? "\n" + summary : ""));
+        }
+        element("warning").title = details.join("\n\n");
+        if (!first) { closeWarnings(); }
+        else if (warningOpen) { layoutWarnings(); }
+        write("warning-title", first ? first.title : "");
+        var until = first && first.until || "";
+        var clock = /^до (\d+):(\d\d)/.exec(until);
+        if (clock && first.expires - now <= (Number(clock[1]) * 60 + Number(clock[2])) * 60000) { until = clock[0]; }
+        var comfort = data && data.comfort;
+        element("hero").className = first ? (comfort ? "has-warning both" : "has-warning") : (comfort ? "" : "solo");
+        var label = element("warning-title").parentNode;
+        var deadline = element("warning-until");
+        var extra = details.length - 1;
+        label.className = "warning-label";
+        deadline.innerText = until + (extra > 0 ? "  +" + extra : "");
+        var stacked = extra > 0 && deadline.scrollWidth > deadline.clientWidth;
+        if (stacked) { deadline.innerText = until + "\nЕщё " + extra; }
+        if (comfort && label.scrollHeight > label.clientHeight) { label.className += " tight"; }
+        if (comfort && (stacked || label.scrollHeight > label.clientHeight)) { label.className += " single-line"; }
+        element("comfort").style.display = comfort ? "block" : "none";
+        if (comfort) {
+            WeatherComfort.showScore("comfort", comfort.score, !!first);
+            element("comfort").title = comfort.score + " из 100\n" + comfort.text + "\nКомфорт по часам";
+        }
+    }
+    function closeWarnings() {
+        if (!warningOpen) { return; }
+        warningOpen = false;
+        warningPages = [];
+        warningIndex = 0;
+        updateAnimationTimer();
+        element("main").style.visibility = "";
+        element("warning-panel").style.display = "none";
+    }
+    function fitOutlook() {
+        var outlook = element("outlook");
+        element("current").className = "";
+        if (outlook.scrollWidth > outlook.clientWidth) { element("current").className = "wrapped"; }
+    }
+    function openComfort() {
+        if (!data || !data.comfort) { return; }
+        comfortOpen = true;
+        updateAnimationTimer();
+        element("card").style.display = "none";
+        element("comfort-view").style.display = "block";
+        drawFrame(dashboardHeight);
+        WeatherComfort.open(data, location(), options.units, options.animateWeather);
+    }
+    function closeComfort() {
+        if (!comfortOpen) { return; }
+        WeatherComfort.close();
+        comfortOpen = false;
+        updateAnimationTimer();
+        element("comfort-view").style.display = "none";
+        element("card").style.display = "";
+        fitOutlook();
+        showSections();
+    }
     function render() {
-        animatedLayers = [];
-        applyAppearance();
+        if (comfortOpen && (!data || !data.comfort)) { closeComfort(); }
+        animatedLayer = null;
+        document.body.className = options.locations.length > 1 ? "has-locations" : "";
+        showSections();
         showUpdatedTime();
         if (location().autoName && data && typeof data.placeName === "string" && data.placeName) {
             location().name = data.placeName.substring(0, 75);
             location().autoName = false;
-            store("location" + active + "Name", location().name);
-            store("location" + active + "AutoName", "false");
+            store("location" + options.active + "Name", location().name);
+            store("location" + options.active + "AutoName", "false");
         }
-        write("place", location().name);
-        element("place").title = location().name;
+        var place = element("place");
+        place.innerText = place.title = location().name;
+        place.style.fontSize = "";
+        if (place.scrollWidth > place.clientWidth) { place.style.fontSize = "13px"; }
+        if (place.scrollWidth > place.clientWidth) { place.style.fontSize = "12px"; }
+        if (place.scrollWidth > place.clientWidth && place.title.indexOf(", ") > 0) {
+            place.innerText = place.title.split(", ")[0];
+            place.style.fontSize = "";
+        }
         element("open-site").href = weatherUrl();
+        showWarnings();
+        if (comfortOpen) { WeatherComfort.open(data, location(), options.units, options.animateWeather); }
         if (!data) { clearWeather(); updateAnimationTimer(); return; }
-        write("temperature", degrees(data.temperature));
+        var currentTemp = degrees(data.temperature);
+        write("temperature", currentTemp);
+        element("temperature").className = currentTemp.length >= 5 ? "compact" : "";
         write("condition", data.condition);
+        element("condition").title = data.condition;
         write("outlook", data.outlook || "");
         element("outlook").title = data.outlook || "";
+        fitOutlook();
         write("feels", "Ощущается как " + degrees(data.feelsLike));
-        setIcon(element("weather-icon"), data.condition, data.conditionCode, data.iconIndex, data.isNight, 64, true);
+        setIcon(element("weather-icon"), data.condition, data.conditionCode, data.iconIndex, data.isNight, 64);
         for (var i = 0; i < 3; i++) {
             var period = data.periods[i];
             write("period-name-" + i, period ? period.name : "—");
             setIcon(element("period-icon-" + i), period ? period.condition : "", "", period ? period.iconIndex : null, period && period.name === "Ночь", 32);
             write("period-temp-" + i, period ? degrees(period.temperature) : "—°");
         }
-        write("wind", data.wind === null || data.wind === undefined ? "—" : format(data.wind, 1) + " м/с");
-        write("humidity", data.humidity === null || data.humidity === undefined ? "—" : data.humidity + "%");
-        write("pressure", data.pressure === null || data.pressure === undefined ? "—" : data.pressure);
-        write("pressure-description", data.pressureDescription || "—");
-        showGauge("pressure", "pressure", data.pressureGauge, data.pressure, data.pressure === null || data.pressure === undefined ? 108 : Number(data.pressure) * 0.4 - 196.4);
-        write("uv-index", data.uvIndex === null || data.uvIndex === undefined ? "—" : data.uvIndex);
-        write("uv-description", data.uvDescription || "—");
-        showGauge("uv-index", "uv", data.uvGauge, data.uvIndex, data.uvIndex === null || data.uvIndex === undefined ? 0 : Number(data.uvIndex) * 17);
-        write("magnetic-index", data.magneticIndex === null || data.magneticIndex === undefined ? "—" : data.magneticIndex);
-        write("magnetic-description", data.magneticDescription || "—");
-        showGauge("magnetic-index", "magnetic", data.magneticGauge, data.magneticIndex, data.magneticIndex === null || data.magneticIndex === undefined ? 0 : Math.max(0, Number(data.magneticIndex) * 14 - 8));
-        renderHours();
+        renderMetrics(data);
+        renderForecast();
         updateAnimationTimer();
     }
     function setStatus(message, detail) {
         var status = element("status");
+        element("topbar").className = message ? "updating" : "";
         status.innerText = message;
         status.title = detail || message || "Состояние обновления";
         status.style.display = message ? "block" : "none";
@@ -578,10 +618,10 @@ var WeatherGadget = (function () {
             if (error) { throw error; }
             data = WeatherParser.parseYandex(response);
             forecasts[cacheKey(location())] = data;
-            hourlyOffset = 0;
+            forecastOffset = 0;
             saveCache();
-            render();
             setStatus("");
+            render();
         } catch (failure) {
             if (!data) { write("condition", "Нет данных"); }
             setStatus(data ? "Данные устарели" : "Ошибка загрузки", failure.message || String(failure));
@@ -608,11 +648,12 @@ var WeatherGadget = (function () {
     }
     function refresh(force) {
         var now = new Date().getTime();
+        if (warningExpiry && now >= warningExpiry) { showWarnings(); }
         if (refreshStartTimer !== null || refreshRequest) { return; }
         if (force && now >= lastAttempt && now - lastAttempt < 10000) { return; }
         if (!force) {
             var updatedAt = data && Number(data.updatedAt);
-            if (data && forecasts[cacheKey(location())] === data && updatedAt > 0 && now >= updatedAt && now - updatedAt < intervalMinutes * 60000) { return; }
+            if (data && forecasts[cacheKey(location())] === data && updatedAt > 0 && now >= updatedAt && now - updatedAt < options.intervalMinutes * 60000) { return; }
             if (lastAttempt > 0 && now >= lastAttempt && now - lastAttempt < refreshRetryMs) { return; }
         }
         lastAttempt = now;
@@ -620,8 +661,10 @@ var WeatherGadget = (function () {
         refreshStartTimer = setTimeout(performRefresh, 30);
     }
     function showLocation() {
+        closeWarnings();
+        closeComfort();
         cancelRefresh();
-        hourlyOffset = 0;
+        forecastOffset = 0;
         lastAttempt = 0;
         loadCache();
         setStatus("");
@@ -629,10 +672,10 @@ var WeatherGadget = (function () {
         refresh(false);
     }
     function nextLocation() {
-        if (locations.length < 2) { return; }
+        if (options.locations.length < 2) { return; }
         element("next-place").blur();
-        active = (active + 1) % locations.length;
-        store("activeLocation", active);
+        options.active = (options.active + 1) % options.locations.length;
+        store("activeLocation", options.active);
         showLocation();
     }
     function highlightPlaceButton(highlight) {
@@ -650,9 +693,10 @@ var WeatherGadget = (function () {
     function settingsClosed(event) {
         if (event.closeAction != event.Action.commit) { return; }
         var previous = location();
-        var previousLocations = locations;
-        loadSettings();
-        forgetRemovedPlaces(previousLocations);
+        var previousOptions = options;
+        options = readWeatherSettings(value, previousOptions);
+        if (options.daily !== previousOptions.daily) { forecastOffset = 0; }
+        forgetRemovedPlaces(previousOptions.locations);
         var current = location();
         var moved = previous.lat !== current.lat || previous.lon !== current.lon;
         if (moved) { showLocation(); }
@@ -662,23 +706,51 @@ var WeatherGadget = (function () {
         System.Gadget.settingsUI = "settings.html";
         System.Gadget.onSettingsClosed = settingsClosed;
         element("refresh").onclick = function () { refresh(true); };
-        bindSectionButton("metrics-toggle", metricsSection);
-        bindSectionButton("hourly-toggle", hourlySection);
-        document.body.onmousemove = trackHeadingHover;
-        document.body.onmouseleave = hideHeadingsLater;
-        element("hourly-prev").onclick = function () { scrollHours(-4); };
-        element("hourly-next").onclick = function () { scrollHours(4); };
-        element("hourly-section").onmousewheel = wheelHours;
+        element("warning").onclick = function () {
+            if (!warningItems.length) { return; }
+            warningOpen = true;
+            updateAnimationTimer();
+            element("main").style.visibility = "hidden";
+            element("warning-panel").style.display = "block";
+            layoutWarnings();
+        };
+        element("warning-prev").onclick = function () { showWarningPage(warningIndex - 1); };
+        element("warning-next").onclick = function () { showWarningPage(warningIndex + 1); };
+        element("warning-panel").onmousewheel = function (event) {
+            event = event || window.event;
+            if (!event.wheelDelta || warningPages.length < 2) { return; }
+            showWarningPage(warningIndex + (event.wheelDelta < 0 ? 1 : -1));
+            event.returnValue = false;
+            return false;
+        };
+        element("warning-close").onclick = closeWarnings;
+        element("comfort").onclick = openComfort;
+        element("comfort-close").onclick = closeComfort;
+        document.onkeydown = function (event) {
+            event = event || window.event;
+            if (warningOpen && (event.keyCode === 37 || event.keyCode === 39)) {
+                showWarningPage(warningIndex + (event.keyCode === 37 ? -1 : 1));
+                event.returnValue = false;
+                return false;
+            }
+            if (event.keyCode === 27) {
+                if (comfortOpen && (WeatherComfort.hideHelp() || WeatherComfort.collapse())) { return; }
+                closeComfort();
+                closeWarnings();
+            }
+        };
+
+        element("hourly-prev").onclick = function () { scrollForecast(-4); };
+        element("hourly-next").onclick = function () { scrollForecast(4); };
+        element("hourly-section").onmousewheel = wheelForecast;
         element("next-place").onclick = nextLocation;
         element("next-place").onmouseover = function () { highlightPlaceButton(true); };
         element("next-place").onmouseout = function () { highlightPlaceButton(document.activeElement === element("next-place")); };
         element("next-place").onfocus = function () { highlightPlaceButton(true); };
         element("next-place").onblur = function () { highlightPlaceButton(false); };
-        loadSections();
-        loadSettings();
+        options = readWeatherSettings(value);
         setInterval(function () { refresh(false); }, refreshCheckMs);
         showLocation();
-        hideHeadingsLater();
     }
     return { start: start };
 }());

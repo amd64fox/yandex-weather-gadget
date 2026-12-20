@@ -1,36 +1,26 @@
 var assert = require("assert");
-var fs = require("fs");
-var vm = require("vm");
+var loadGadget = require("./load-gadget");
 var parser = require("../src/weather-parser.js");
 
 var now = Date.UTC(2026, 8, 24, 18, 0, 0);
-var requests = 0;
 var failNext = false;
 var holdNext = false;
 var sent = [];
 var aborted = 0;
 var intervals = [];
 var timeouts = [];
-var nodes = {};
 
 function FakeDate(value) { return new Date(value === undefined ? now : value); }
-function node(id) {
-    if (!nodes[id]) {
-        nodes[id] = { style: {}, parentNode: { style: {} }, innerText: "", innerHTML: "", title: "", setAttribute: function () {} };
-    }
-    return nodes[id];
-}
-node("background").removeObjects = function () {};
-node("background").addImageObject = function () { return {}; };
 function Request(progId) {
     assert.strictEqual(progId, "Msxml2.XMLHTTP.6.0");
     this.open = function (method, url, async) {
         assert.strictEqual(async, true);
+        this.method = method;
         this.url = url;
     };
     this.setRequestHeader = function () {};
-    this.send = function () {
-        requests++;
+    this.send = function (body) {
+        this.body = body;
         this.status = failNext ? 503 : 200;
         this.readyState = holdNext ? 1 : 4;
         failNext = false;
@@ -48,14 +38,8 @@ function weather() {
     };
 }
 var stored = { intervalMinutes: "30" };
-var context = {
+var { context, node } = loadGadget(stored, {
     Date: FakeDate,
-    document: { getElementById: node, body: { style: {} }, documentElement: { style: {} } },
-    System: { Gadget: { Settings: {
-        readString: function (key) { return stored[key] || ""; },
-        writeString: function (key, value) { stored[key] = value; }
-    } } },
-    WeatherParticles: {},
     WeatherParser: { parseYandex: weather, weatherUrl: parser.weatherUrl },
     ActiveXObject: Request,
     setInterval: function (callback, milliseconds) { intervals.push({ callback: callback, milliseconds: milliseconds }); return intervals.length; },
@@ -66,7 +50,7 @@ var context = {
         return timer;
     },
     clearTimeout: function (timer) { timer.cancelled = true; }
-};
+});
 function flush() {
     var timers = timeouts;
     timeouts = [];
@@ -84,52 +68,51 @@ function check() {
     flush();
 }
 
-vm.runInNewContext(fs.readFileSync("src/weather-http.js", "utf8"), context);
-vm.runInNewContext(fs.readFileSync("src/gadget.js", "utf8"), context);
 context.WeatherGadget.start();
 flush();
-assert.strictEqual(requests, 1);
+assert.strictEqual(sent.length, 1);
+assert.strictEqual(sent[0].method, "GET");
 var heartbeat = intervals.filter(function (item) { return item.milliseconds === 1000; })[0];
 assert.ok(heartbeat);
 
 now += 40 * 60000;
 check();
-assert.strictEqual(requests, 2, "An overdue update runs on the next heartbeat");
+assert.strictEqual(sent.length, 2, "An overdue update runs on the next heartbeat");
 
 now += 30 * 60000 - 1000;
 check();
-assert.strictEqual(requests, 2, "No update before the configured interval");
+assert.strictEqual(sent.length, 2, "No update before the configured interval");
 now += 1000;
 failNext = true;
 check();
-assert.strictEqual(requests, 3, "Update runs after 30 minutes");
+assert.strictEqual(sent.length, 3, "Update runs after 30 minutes");
 assert.strictEqual(node("status").innerText, "Данные устарели");
 assert.strictEqual(node("status").title, "HTTP 503");
 
 now += 2 * 60000 - 1000;
 check();
-assert.strictEqual(requests, 3, "Retry waits for its backoff");
+assert.strictEqual(sent.length, 3, "Retry waits for its backoff");
 now += 1000;
 check();
-assert.strictEqual(requests, 4, "Failed update retries after two minutes");
+assert.strictEqual(sent.length, 4, "Failed update retries after two minutes");
 assert.strictEqual(node("status").innerText, "");
 
 var action = { commit: "commit", cancel: "cancel" };
 var gadget = context.System.Gadget;
 gadget.onSettingsClosed({ Action: action, closeAction: action.cancel });
 flush();
-assert.strictEqual(requests, 4, "Cancel keeps the current forecast");
+assert.strictEqual(sent.length, 4, "Cancel keeps the current forecast");
 stored.units = "F";
 gadget.onSettingsClosed({ Action: action, closeAction: action.commit });
 flush();
-assert.strictEqual(requests, 4, "Display changes keep the current forecast");
+assert.strictEqual(sent.length, 4, "Display changes keep the current forecast");
 assert.strictEqual(node("temperature").innerText, "+50°");
 
 now += 11000;
 holdNext = true;
 node("refresh").onclick();
 flush();
-assert.strictEqual(requests, 5);
+assert.strictEqual(sent.length, 5);
 var previous = sent[4];
 stored.locationCount = "1";
 stored.location0Name = "Новая точка";
@@ -138,7 +121,7 @@ stored.location0Lon = "37.6184";
 gadget.onSettingsClosed({ Action: action, closeAction: action.commit });
 flush();
 assert.strictEqual(aborted, 1, "Moving the active location cancels its old request");
-assert.strictEqual(requests, 6);
+assert.strictEqual(sent.length, 6);
 assert.strictEqual(sent[5].url, "https://yandex.ru/pogoda/ru?lat=55.7512&lon=37.6184");
 assert.strictEqual(node("open-site").href, sent[5].url);
 previous.readyState = 4;
@@ -156,4 +139,11 @@ late.readyState = 4;
 flush();
 assert.strictEqual(node("status").innerText, "Данные устарели");
 assert.strictEqual(node("status").title, "Истекло время ожидания ответа");
-console.log("refresh timing, settings closure and changing location: OK");
+for (const body of ["", '[{"date":"2026-09-24"}]']) {
+    context.WeatherHttp.post("about:blank", 15000, {}, body, assert.ifError);
+    const request = sent[sent.length - 1];
+    assert.strictEqual(request.method, "POST");
+    assert.strictEqual(request.body, body);
+    flush();
+}
+console.log("Refresh timing, settings, location changes and POST passed");

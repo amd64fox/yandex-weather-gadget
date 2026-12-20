@@ -31,7 +31,7 @@ jobs:
         shell: pwsh
         run: |
           $tests = Get-ChildItem -LiteralPath .\test -Filter '*-test.js' -File
-          foreach ($test in $tests | Where-Object { $_.Name -ne 'parser-test.js' }) {
+          foreach ($test in $tests) {
               node $test.FullName
               if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }

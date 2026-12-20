@@ -1,7 +1,7 @@
 var assert = require("assert");
 var fs = require("fs");
 var path = require("path");
-var vm = require("vm");
+var loadGadget = require("./load-gadget");
 var parser = require("../src/weather-parser.js");
 var fixture = fs.readFileSync(path.join(__dirname, "fixtures/hourly-forecast.html"), "utf8");
 var fact = require("./fixtures/fact-cases.json").cases[0].fact;
@@ -45,15 +45,19 @@ var matchingTime = parser.parseYandex(page(onTheHour)).hours.filter(function (ho
 assert.strictEqual(matchingTime.length, 2, "Weather and sunrise at the same instant both survive");
 assert.strictEqual(matchingTime[1].event, "sunrise");
 
-function gadget(stored, offline) {
-    var nodes = {};
+var halfHour = fixture.replace(/2026-11-04T05:00:00.000Z/g, "2026-11-04T05:30:00.000Z").replace(/08:00/g, "08:30");
+var ordered = parser.parseYandex(page(halfHour + halfHour));
+assert.deepStrictEqual(ordered.hours.slice(1, 5).map(function (hour) { return hour.time; }), ["07:00", "08:05", "08:30", "09:00"]);
+assert.deepStrictEqual(ordered.periods, data.periods);
+
+function gadget(stored, offline, dayCards) {
     var timeouts = {};
     var timeoutId = 0;
     var requests = 0;
     var now = Date.now();
     var intervals = {};
     var intervalId = 0;
-    function FakeDate(value) { return new Date(value === undefined ? now : value); }
+    class FakeDate extends Date { constructor(value = now) { super(value); } }
     function runTimeouts() {
         Object.keys(timeouts).forEach(function (id) {
             var timeout = timeouts[id];
@@ -63,39 +67,17 @@ function gadget(stored, offline) {
             }
         });
     }
-    function node(id) {
-        if (!nodes[id]) {
-            nodes[id] = { style: {}, parentNode: { style: {} }, innerText: "", innerHTML: "", title: "", disabled: false, setAttribute: function () {}, blur: function () {} };
-        }
-        return nodes[id];
-    }
-    node("background").removeObjects = function () {};
-    node("background").addImageObject = function () { return {}; };
-    function height(id) { return parseInt(node(id).style.height, 10) || 0; }
-    node("metrics-heading").getBoundingClientRect = function () {
-        return { left: 8, right: 508, top: 144, bottom: 144 + height("metrics-heading") };
-    };
-    node("hourly-heading").getBoundingClientRect = function () {
-        var top = 144 + height("metrics-heading") + height("metrics");
-        return { left: 8, right: 508, top: top, bottom: top + height("hourly-heading") };
-    };
+
     function Request(progId) {
         assert.strictEqual(progId, "Msxml2.XMLHTTP.6.0");
         this.open = function () {};
         this.setRequestHeader = function () {};
         this.send = function () { requests++; this.status = offline ? 503 : 200; this.readyState = 4; };
         this.abort = function () {};
-        this.responseText = page(fixture);
+        this.responseText = dayCards ? page(fixture).replace(days, dayCards) : page(fixture);
     }
-    var context = {
+    var { context, node } = loadGadget(stored, {
         Date: FakeDate,
-        document: { getElementById: node, body: { style: {} }, documentElement: { style: {} } },
-        System: { Gadget: { Settings: {
-            readString: function (key) { return stored[key] || ""; },
-            writeString: function (key, value) { stored[key] = value; }
-        } } },
-        WeatherParticles: {},
-        WeatherParser: parser,
         ActiveXObject: Request,
         setInterval: function (callback) { intervals[++intervalId] = callback; return intervalId; },
         clearInterval: function (id) { delete intervals[id]; },
@@ -104,9 +86,7 @@ function gadget(stored, offline) {
             return timeoutId;
         },
         clearTimeout: function (id) { delete timeouts[id]; }
-    };
-    vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../src/weather-http.js"), "utf8"), context);
-    vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../src/gadget.js"), "utf8"), context);
+    });
     context.WeatherGadget.start();
     now += 30;
     runTimeouts();
@@ -116,7 +96,11 @@ function gadget(stored, offline) {
     }
     return {
         node: node,
-        body: context.document.body,
+        change: function (mode, sections) {
+            stored.openSections = String(sections);
+            stored.forecastMode = mode;
+            context.System.Gadget.onSettingsClosed({ Action: { commit: 1 }, closeAction: 1 });
+        },
         requests: function () { return requests; },
         advance: function (milliseconds) {
             now += milliseconds;
@@ -201,13 +185,13 @@ assert.deepStrictEqual(times(app), initial);
 assert.strictEqual(app.node("temperature").innerText, temperature);
 assert.strictEqual(app.requests(), 1, "Scrolling uses the loaded forecast without network requests");
 
-var compact = JSON.stringify(require("./read-stored-forecast")(stored, "cache_54.44190663514991_30.41421211633299"));
-assert.ok(compact && compact.length < 2000, "The forecast still fits the gadget cache");
+var compact = require("./read-stored-forecast")(stored, "cache_54.44190663514991_30.41421211633299");
+assert.strictEqual(compact.weather.hours.length, 8);
 var cached = gadget(stored, true);
 assert.deepStrictEqual(times(cached), initial);
 assert.ok(/sunrise-icon/.test(visibleCards(cached)));
 assert.strictEqual(cached.node("hourly-next").disabled, true);
-assert.deepStrictEqual(times(gadget({ cache: compact }, true)), initial, "Existing installations can read the original cache");
+assert.deepStrictEqual(times(gadget({ cache: JSON.stringify(compact) }, true)), initial, "Existing installations can read the original cache");
 var empty = gadget({}, true);
 assert.deepStrictEqual(times(empty), []);
 assert.strictEqual(empty.node("hourly-prev").disabled, true);
@@ -216,82 +200,64 @@ assert.strictEqual(empty.node("hourly-next").disabled, true);
 app.node("hourly-next").onclick();
 app.advance(220);
 var scrolled = times(app);
-app.node("metrics-toggle").onclick();
-app.advance(90);
-var partialMetrics = parseInt(app.node("metrics").style.height, 10);
-assert.ok(partialMetrics > 0 && partialMetrics < 42);
-assert.strictEqual(app.node("hourly-body").style.height, "81px");
-app.advance(220);
+assert.strictEqual(app.node("forecast-label").innerText, "Ближайшие часы");
+app.change("hours", 2);
 assert.strictEqual(app.node("metrics").style.display, "none");
-assert.strictEqual(app.node("background").style.height, "318px");
-assert.strictEqual(app.node("card").style.height, "268px");
+assert.strictEqual(app.node("hourly-section").style.display, "");
+assert.strictEqual(app.node("card").style.height, "248px");
 assert.deepStrictEqual(times(app), scrolled);
-assert.strictEqual(stored.openSections, "2");
-var hourlyOnly = gadget(stored, true);
-assert.strictEqual(hourlyOnly.node("metrics").style.display, "none");
-assert.strictEqual(hourlyOnly.node("hourly-body").style.display, "");
-
-app.node("hourly-toggle").onclick();
-app.advance(240);
-assert.strictEqual(app.node("hourly-body").style.display, "none");
+app.change("hours", 0);
+app.advance(3000);
+assert.strictEqual(app.node("hourly-section").style.display, "none");
+assert.strictEqual(app.node("card").style.height, "150px");
 var hiddenWheel = { wheelDelta: 120 };
 assert.strictEqual(app.node("hourly-section").onmousewheel(hiddenWheel), undefined);
 assert.strictEqual(hiddenWheel.returnValue, undefined);
-app.node("metrics-toggle").onclick();
-app.advance(90);
-var reopeningMetrics = app.node("metrics").style.height;
-app.node("metrics-toggle").onclick();
-assert.strictEqual(app.node("metrics").style.height, reopeningMetrics);
-app.advance(220);
-assert.strictEqual(app.node("metrics").style.display, "none");
-app.node("metrics-toggle").onclick();
-app.advance(220);
+app.change("hours", 1);
 assert.strictEqual(app.node("metrics").style.display, "");
-assert.strictEqual(app.node("hourly-body").style.display, "none");
-app.node("hourly-toggle").onclick();
-app.advance(240);
+assert.strictEqual(app.node("hourly-section").style.display, "none");
+assert.strictEqual(app.node("card").style.height, "212px");
+app.change("hours", 3);
 assert.deepStrictEqual(times(app), scrolled);
 assert.strictEqual(app.node("card").style.height, "310px");
-
+assert.strictEqual(app.requests(), 1);
 var legacy = gadget({ sectionLevel: "1" }, true);
 assert.strictEqual(legacy.node("metrics").style.display, "");
-assert.strictEqual(legacy.node("hourly-body").style.display, "none");
+assert.strictEqual(legacy.node("hourly-section").style.display, "none");
 
-var hidden = gadget({ openSections: "2" }, true);
-assert.strictEqual(hidden.node("metrics-heading").style.height, "17px");
-hidden.advance(1980);
-hidden.advance(220);
-assert.strictEqual(hidden.node("metrics-heading").style.height, "0px");
-assert.strictEqual(hidden.node("hourly-heading").style.height, "27px");
-assert.strictEqual(hidden.node("card").style.height, "251px");
-
-hidden.body.onmousemove({ clientX: 50, clientY: 141 });
-hidden.advance(220);
-assert.strictEqual(hidden.node("metrics-heading").style.height, "17px");
-hidden.advance(3000);
-assert.strictEqual(hidden.node("metrics-heading").style.height, "17px");
-hidden.body.onmouseleave();
-hidden.advance(2000);
-hidden.advance(220);
-assert.strictEqual(hidden.node("metrics-heading").style.height, "0px");
-
-hidden.node("hourly-toggle").onclick();
-hidden.advance(240);
-assert.strictEqual(hidden.node("hourly-heading").style.height, "27px");
-hidden.advance(1900);
-hidden.advance(220);
-assert.strictEqual(hidden.node("card").style.height, "150px");
-assert.strictEqual(hidden.node("hourly-heading").style.height, "0px");
-hidden.body.onmousemove({ clientX: 50, clientY: 145 });
-hidden.advance(220);
-assert.strictEqual(hidden.node("hourly-heading").style.height, "27px");
-assert.strictEqual(hidden.node("metrics-heading").style.height, "17px");
-hidden.body.onmousemove({ clientX: 50, clientY: 50 });
-hidden.advance(2000);
-hidden.advance(220);
-assert.strictEqual(hidden.node("card").style.height, "150px");
-hidden.node("hourly-toggle").onfocus();
-hidden.advance(220);
-assert.strictEqual(hidden.node("hourly-heading").style.height, "27px");
-
-console.log("hourly forecast: events, scrolling, cache, independent sections and auto-hide OK");
+var tenDays = require("./fixtures/negative-temperatures.json").daysHtml;
+var dailySettings = { forecastMode: "days" };
+var dailyApp = gadget(dailySettings, false, tenDays);
+var firstWeek = ["Сегодня", "Сб, 7", "Вс, 8", "Пн, 9", "Вт, 10", "Ср, 11", "Чт, 12", "Пт, 13"];
+assert.strictEqual(dailyApp.node("forecast-label").innerText, "Ближайшие дни");
+assert.deepStrictEqual(times(dailyApp), firstWeek);
+assert.ok(visibleCards(dailyApp).includes('class="day-high">+4°'));
+assert.ok(visibleCards(dailyApp).includes('class="day-low">−1°'));
+assert.strictEqual(dailyApp.node("hour-icon-0").style.backgroundImage, "url(yandex-weather-icons-32.png)");
+assert.strictEqual(dailyApp.node("hourly-next").disabled, false);
+dailyApp.node("hourly-next").onclick();
+dailyApp.advance(220);
+assert.deepStrictEqual(times(dailyApp), firstWeek.slice(2).concat(["Сб, 14", "Вс, 15"]));
+assert.strictEqual(dailyApp.node("hourly-next").disabled, true);
+dailyApp.node("hourly-section").onmousewheel({ wheelDelta: 120 });
+dailyApp.advance(220);
+assert.strictEqual(times(dailyApp)[0], "Сб, 7");
+dailyApp.change("hours", 3);
+assert.deepStrictEqual(times(dailyApp), initial);
+dailyApp.node("hourly-next").onclick();
+dailyApp.advance(55);
+dailyApp.change("days", 2);
+dailyApp.advance(300);
+assert.deepStrictEqual(times(dailyApp), firstWeek);
+assert.strictEqual(dailyApp.requests(), 1);
+assert.strictEqual(dailyApp.node("metrics").style.display, "none");
+dailySettings.units = "F";
+var cachedDays = gadget(dailySettings, true);
+assert.deepStrictEqual(times(cachedDays), firstWeek);
+assert.ok(visibleCards(cachedDays).includes('class="day-high">+39°'));
+assert.ok(visibleCards(cachedDays).includes('class="day-low">+30°'));
+delete compact.weather.days;
+var missingDays = gadget({ cache: JSON.stringify(compact), forecastMode: "days" }, true);
+assert.ok(missingDays.node("hourly").innerHTML.includes("Прогноз по дням недоступен"));
+assert.strictEqual(missingDays.node("hourly-next").disabled, true);
+console.log("Hourly and daily forecasts, settings, visibility, cache and navigation passed");

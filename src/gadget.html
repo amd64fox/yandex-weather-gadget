@@ -25,8 +25,10 @@
     }
   </script>
   <script type="text/javascript" src="weather-parser.js"></script>
-  <script type="text/javascript" src="weather-particles.js"></script>
   <script type="text/javascript" src="weather-http.js"></script>
+  <script type="text/javascript" src="weather-settings.js"></script>
+  <script type="text/javascript" src="comfort-heading.js"></script>
+  <script type="text/javascript" src="comfort.js"></script>
   <script type="text/javascript" src="gadget.js"></script>
 </head>
 <body onload="weatherBoot()">
@@ -35,19 +37,21 @@
     <div id="topbar">
       <span id="updated-time" title="Погода ещё не обновлялась">--:--</span>
       <span id="place" title="Текущее место">Харьковка, Оршанский район</span>
-      <button id="next-place" type="button" title="Следующее место" aria-label="Следующее сохранённое место" hidefocus="true" unselectable="on"><span class="next-chevron">›</span></button>
+      <button id="next-place" type="button" title="Следующее место" aria-label="Следующее сохранённое место" hidefocus="true" unselectable="on">›</button>
       <a id="open-site" title="Открыть Яндекс Погоду" aria-label="Открыть сайт Яндекс Погоды" target="_blank" href="https://yandex.ru/pogoda/ru?lat=54.44190663514991&amp;lon=30.41421211633299"><img src="yandex-weather-logo.ico" alt="Яндекс Погода" /></a>
       <button id="refresh" type="button" title="Обновить" aria-label="Обновить погоду"></button>
     </div>
     <div id="main" class="panel-art">
       <div id="hero">
-        <div id="weather-icon" class="wx-icon" title="Погода"></div>
+        <div id="weather-icon" class="wx-icon" title="Погода"><span id="weather-motion"></span></div>
+        <button id="warning" type="button" hidefocus="true"><span class="warning-label"><i></i><span id="warning-title"></span></span><span id="warning-until"></span></button>
         <div id="current">
           <div id="temperature">—°</div>
           <div id="condition">Загрузка погоды</div>
           <div id="outlook"></div>
           <div id="feels">Ощущается как —°</div>
         </div>
+        <button id="comfort" type="button" hidefocus="true"><span class="score" id="comfort-ring"><strong id="comfort-value"></strong></span><span id="comfort-link"><strong>Комфорт</strong><span>по часам</span></span></button>
       </div>
       <div id="periods">
         <div class="period"><div class="period-name" id="period-name-0">—</div><div class="period-icon wx-icon" id="period-icon-0"></div><div class="period-temp" id="period-temp-0">—°</div></div>
@@ -56,26 +60,105 @@
       </div>
     </div>
     <div id="sections">
-      <div id="metrics-heading">
-        <button id="metrics-toggle" class="section-toggle" type="button" aria-expanded="true" aria-controls="metrics"><span class="arrow-icon" aria-hidden="true"></span>Показатели</button>
-      </div>
-      <div id="metrics" class="panel-art">
-        <div class="metric metric-wind"><span class="metric-icon"></span><div class="metric-text"><span class="metric-label">Ветер</span><span class="metric-value" id="wind">—</span></div></div>
-        <div class="metric metric-humidity"><span class="metric-icon"></span><div class="metric-text"><span class="metric-label">Влажность</span><span class="metric-value" id="humidity">—</span></div></div>
-        <div class="metric metric-pressure"><span class="metric-icon"><span id="pressure">—</span></span><div class="metric-text"><span class="metric-label">Давление</span><span class="metric-description" id="pressure-description">—</span></div></div>
-        <div class="metric metric-uv"><span class="metric-icon"><span id="uv-index">—</span></span><div class="metric-text"><span class="metric-label">УФ-индекс</span><span class="metric-description" id="uv-description">—</span></div></div>
-        <div class="metric metric-magnetic"><span class="metric-icon"><span id="magnetic-index">—</span></span><div class="metric-text"><span class="metric-label">Магнитное поле</span><span class="metric-description" id="magnetic-description">—</span></div></div>
+      <div id="metrics" class="panel-art" role="group" aria-label="Показатели погоды">
+        <div class="metric metric-wind" id="metric-wind">
+          <span class="metric-label">Ветер</span>
+          <div class="metric-value"><i></i><span id="wind">—</span><small>м/с</small></div>
+          <span class="metric-scale"><i id="wind-scale"></i><b id="wind-marker"></b></span>
+          <span class="metric-description" id="wind-description">—</span>
+        </div>
+        <div class="metric metric-humidity" id="metric-humidity">
+          <span class="metric-label">Влажность</span>
+          <div class="metric-value"><i></i><span id="humidity">—</span><small>%</small></div>
+          <span class="metric-scale"><i id="humidity-scale"></i><b id="humidity-marker"></b></span>
+          <span class="metric-description" id="humidity-description">—</span>
+        </div>
+        <div class="metric metric-pressure" id="metric-pressure">
+          <span class="metric-label">Давление</span>
+          <div class="metric-value"><i></i><span id="pressure">—</span><small>мм</small></div>
+          <span class="metric-scale"><i id="pressure-scale"></i><b id="pressure-marker"></b></span>
+          <span class="metric-description" id="pressure-description">—</span>
+        </div>
+        <div class="metric metric-uv" id="metric-uv">
+          <span class="metric-label">УФ-индекс</span>
+          <div class="metric-value"><i></i><span id="uv-index">—</span></div>
+          <span class="metric-scale"><i id="uv-scale"></i><b id="uv-marker"></b></span>
+          <span class="metric-description" id="uv-description">—</span>
+        </div>
+        <div class="metric metric-magnetic" id="metric-magnetic">
+          <span class="metric-label">Магнитное поле</span>
+          <div class="metric-value"><i></i><span id="magnetic-index">—</span></div>
+          <span class="metric-scale"><i id="magnetic-scale"></i><b id="magnetic-marker"></b></span>
+          <span class="metric-description" id="magnetic-description">—</span>
+        </div>
       </div>
       <div id="hourly-section">
         <div id="hourly-heading">
-          <button id="hourly-toggle" class="section-toggle" type="button" aria-expanded="true" aria-controls="hourly-body"><span class="arrow-icon" aria-hidden="true"></span>Ближайшие часы</button>
-          <button id="hourly-prev" class="hourly-arrow" type="button" title="Предыдущие часы" aria-label="Предыдущие часы" disabled="disabled"><span class="arrow-icon"></span></button>
-          <button id="hourly-next" class="hourly-arrow" type="button" title="Следующие часы" aria-label="Следующие часы" disabled="disabled"><span class="arrow-icon"></span></button>
+          <span id="forecast-label">Ближайшие часы</span>
+          <button id="hourly-prev" class="hourly-arrow arrow-prev" type="button" title="Предыдущие часы" aria-label="Предыдущие часы" disabled="disabled"><span class="arrow-icon"></span></button>
+          <button id="hourly-next" class="hourly-arrow arrow-next" type="button" title="Следующие часы" aria-label="Следующие часы" disabled="disabled"><span class="arrow-icon"></span></button>
         </div>
         <div id="hourly-body" class="panel-art"><div id="hourly"></div></div>
       </div>
     </div>
     <div id="status" title="Состояние обновления"></div>
+    <div id="warning-panel" role="region" aria-label="Предупреждения">
+      <div id="warning-list" aria-live="polite">
+        <i aria-hidden="true"></i><strong id="warning-heading"></strong>
+        <div id="warning-body"><div id="warning-text"></div></div>
+      </div>
+      <div id="warning-nav">
+        <button id="warning-prev" class="hourly-arrow arrow-prev" type="button" title="Назад (←)" aria-label="Предыдущая страница"><span class="arrow-icon"></span></button>
+        <span id="warning-count"></span>
+        <button id="warning-next" class="hourly-arrow arrow-next" type="button" title="Вперёд (→)" aria-label="Следующая страница"><span class="arrow-icon"></span></button>
+      </div>
+      <button id="warning-close" class="view-close" type="button" aria-label="Закрыть предупреждения" title="Закрыть предупреждения (Esc)"></button>
+    </div>
+  </div>
+  <div id="comfort-view">
+    <div id="comfort-heading">
+      <span id="comfort-heading-text">Индекс комфорта</span>
+      <button id="comfort-help" type="button" aria-label="Как рассчитывается индекс" title="Как рассчитывается индекс"></button>
+    </div>
+    <a id="comfort-site" target="_blank" title="Открыть в Яндекс Погоде"><span id="comfort-place"></span><i></i></a>
+    <button id="comfort-close" class="view-close" type="button" title="Вернуться к погоде (Esc)" aria-label="Закрыть"></button>
+    <div id="comfort-chart">
+      <div id="comfort-days"></div>
+      <div id="comfort-content">
+        <div id="comfort-plot">
+          <div id="comfort-headline">
+            <div id="comfort-title"></div>
+            <div id="comfort-caption"></div>
+            <div id="comfort-weather"><i></i><i></i></div>
+          </div>
+          <div id="comfort-stem"></div>
+          <div id="comfort-bars"></div>
+          <div id="comfort-summary">
+            <i class="bubble-left"></i><i class="bubble-right"></i><i class="bubble-foot"></i><i class="bubble-end"></i>
+            <button type="button" id="comfort-toggle" hidefocus="true" aria-controls="comfort-factors">
+              <span class="score" id="hour-ring"><strong id="hour-value"></strong></span>
+              <span id="comfort-time"></span>
+              <span id="comfort-level"></span>
+              <i id="comfort-chevron"></i>
+            </button>
+            <div id="comfort-factors"></div>
+          </div>
+        </div>
+        <div id="comfort-axis"></div>
+        <div id="comfort-legend"></div>
+      </div>
+      <div id="comfort-message"><div id="comfort-info"></div><button id="comfort-retry" type="button">Повторить</button></div>
+    </div>
+    <div id="comfort-about">
+      <div class="about-title">Что означают баллы</div>
+      <div class="about-copy">Яндекс оценивает погоду на каждый час по шкале от 0 до 100<br />Чем выше балл, тем комфортнее на улице</div>
+      <div id="comfort-scale"></div>
+      <div class="about-title">Что влияет на оценку</div>
+      <div class="about-copy">Ощущаемая температура, ветер, осадки, УФ-индекс и опасные явления</div>
+      <div class="about-title">Как выбрать час</div>
+      <div class="about-copy">Выберите столбец мышью или стрелками на клавиатуре<br />Нажмите на карточку над ним, чтобы увидеть подробности</div>
+      <button type="button" id="comfort-return">К графику</button>
+    </div>
   </div>
 </body>
 </html>

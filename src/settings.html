@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="settings.css" />
   <script type="text/javascript" src="weather-parser.js"></script>
   <script type="text/javascript" src="weather-http.js"></script>
+  <script type="text/javascript" src="weather-settings.js"></script>
   <script type="text/javascript" src="settings.js"></script>
 </head>
 <body onload="SettingsPage.start()">
@@ -19,6 +20,16 @@
   <select id="saved" size="3"></select>
   <div class="actions"><button id="activate" type="button">Показывать</button><button id="edit" type="button">Изменить</button><button id="remove" type="button">Удалить</button></div>
   <div class="divider"></div>
+  <div class="display-options">
+    <label for="showMetrics"><input id="showMetrics" type="checkbox" /> Показатели погоды</label>
+    <div class="forecast-option">
+      <label for="showForecast"><input id="showForecast" type="checkbox" /> Прогноз</label>
+      <select id="forecastMode" aria-label="Вид прогноза"><option value="hours">Ближайшие часы</option><option value="days">Ближайшие дни</option></select>
+    </div>
+    <label for="animateWeather"><input id="animateWeather" type="checkbox" checked="checked" /> Анимация погоды и комфорта</label>
+  </div>
+  <div class="row settings-row"><div><label for="units">Температура</label><select id="units"><option value="C">Цельсий °C</option><option value="F">Фаренгейт °F</option></select></div><div><label for="intervalMinutes">Обновление</label><select id="intervalMinutes"><option value="15">15 минут</option><option value="30">30 минут</option><option value="60">60 минут</option></select></div></div>
+  <div class="divider"></div>
   <label for="city">Найти город</label>
   <div class="row"><input id="city" type="text" placeholder="Например, Орша" /><button id="search" type="button">Найти</button></div>
   <select id="results" size="3"></select>
@@ -26,9 +37,6 @@
   <input id="coords" type="text" placeholder="https://yandex.ru/pogoda/ru?lat=...&amp;lon=..." />
   <label for="placeName">Название места</label>
   <div class="row"><input id="placeName" type="text" placeholder="Найдётся автоматически" /><button id="add" type="button">Добавить</button></div>
-  <div class="divider"></div>
-  <div class="row settings-row"><div><label for="units">Температура</label><select id="units"><option value="C">Цельсий °C</option><option value="F">Фаренгейт °F</option></select></div><div><label for="intervalMinutes">Обновление</label><select id="intervalMinutes"><option value="15">15 минут</option><option value="30">30 минут</option><option value="60">60 минут</option></select></div></div>
-  <label id="animateLabel" for="animateWeather"><input id="animateWeather" type="checkbox" checked="checked" /> Анимация погодных иконок</label>
   </div>
   <div id="status" class="hint">Выберите место и нажмите ОК</div>
   <div id="about-page" role="region" aria-labelledby="about-title">
@@ -41,9 +49,9 @@
     <p>Данные берутся с открытой страницы Яндекс Погоды</p>
     <dl>
       <dt>Репозиторий гаджета</dt>
-      <dd><a id="repoLink" href="https://github.com/amd64fox/yandex-weather-gadget" target="_blank" rel="noopener noreferrer">github.com/amd64fox/yandex-weather-gadget</a></dd>
+      <dd><a href="https://github.com/amd64fox/yandex-weather-gadget" target="_blank" rel="noopener noreferrer">github.com/amd64fox/yandex-weather-gadget</a></dd>
       <dt>GadgetPack для Windows</dt>
-      <dd><a id="gadgetPackLink" href="https://gadgetpack.net/" target="_blank" rel="noopener noreferrer">gadgetpack.net</a></dd>
+      <dd><a href="https://gadgetpack.net/" target="_blank" rel="noopener noreferrer">gadgetpack.net</a></dd>
     </dl>
   </div>
   <div id="editBackdrop"></div>

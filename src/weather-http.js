@@ -1,13 +1,18 @@
 var WeatherHttp = (function () {
-    function send(progId, url, timeoutMs, headers, complete) {
+    function send(progId, url, timeoutMs, headers, complete, body) {
         var request = new ActiveXObject(progId);
-        request.open("GET", url, true);
+        var hasBody = body !== undefined;
+        request.open(hasBody ? "POST" : "GET", url, true);
         for (var name in headers) {
             if (Object.prototype.hasOwnProperty.call(headers, name)) {
                 request.setRequestHeader(name, headers[name]);
             }
         }
-        request.send();
+        if (hasBody) {
+            request.send(body);
+        } else {
+            request.send();
+        }
         var timer = setInterval(function () {
             if (timer === null) { return; }
             var error = null;
@@ -45,5 +50,8 @@ var WeatherHttp = (function () {
         // WinINet advertises deflate even when identity is requested
         return send("Msxml2.ServerXMLHTTP.6.0", url, timeoutMs, { "Accept-Encoding": "identity" }, complete);
     }
-    return { get: get, getUncompressed: getUncompressed };
+    function post(url, timeoutMs, headers, body, complete) {
+        return send("Msxml2.XMLHTTP.6.0", url, timeoutMs, headers, complete, body);
+    }
+    return { get: get, getUncompressed: getUncompressed, post: post };
 }());
